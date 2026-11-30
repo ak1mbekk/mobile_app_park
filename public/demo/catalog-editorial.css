@@ -25,7 +25,7 @@
 #animals .catalog-classes { margin:8px 0 0;gap:5px;border:0; }
 #animals .catalog-classes button { flex:1 1 auto;min-width:var(--z-touch-size);min-height:var(--z-touch-size);padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:13px;background:transparent; }
 #animals .catalog-classes button[aria-pressed="true"] { color:var(--zk-cta-text);background:var(--zk-cta);border-color:var(--zk-cta);font-weight:600; }
-#animals .animalgrid { grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin-top:18px; }
+#animals .animalgrid { --catalog-columns:2;--catalog-card-ratio:1.15;grid-template-columns:repeat(var(--catalog-columns),minmax(0,1fr));gap:14px 12px;margin-top:18px;overflow-anchor:none; }
 #animals .catalog-group-heading { margin:10px 0 0;font-size:18px;letter-spacing:-.02em; }
 #animals .catalog-group-heading:first-child { margin-top:0; }
 #animals .animalcard { min-width:0;min-height:44px;position:relative;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;box-shadow:none;transition:background-color 160ms,border-color 160ms; }
@@ -78,7 +78,7 @@
 }
 @media (min-width:700px) {
   #animals .catalog,#species .species-editorial { padding-top:calc(24px + env(safe-area-inset-top,0px)); }
-  #animals .animalgrid { grid-template-columns:repeat(3,minmax(0,1fr));gap:20px; }
+  #animals .animalgrid { --catalog-columns:3;gap:20px; }
   #animals .animalcard.catalog-feature { grid-column:span 2;min-height:260px;aspect-ratio:auto; }
   #animals .catalog-feature>img { position:absolute;inset:0; }
   #animals .catalog-feature .catalog-card-copy { padding:60px 70px 24px 24px; }
@@ -93,7 +93,7 @@
   #species #species-name { font-size:2.5rem; }
 }
 @media (min-width:1000px) {
-  #animals .animalgrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #animals .animalgrid { --catalog-columns:4; }
 }
 @media (prefers-reduced-motion:reduce) {
   #animals .animalcard { transition:none; }

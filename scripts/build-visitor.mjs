@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {join, relative, resolve, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const [target = 'web', ...options] = process.argv.slice(2);
+const offline = options.includes('--offline');
+const release = options.includes('--release');
+assert(['web', 'android', 'ios'].includes(target) && options.every(option => ['--offline', '--release'].includes(option))
+  && (target === 'android' || options.length === 0), 'Usage: build-visitor.mjs web|android|ios [--offline] [--release]');
+
+function visitorConfig() {
+  if (target === 'web') return {mode:'web'};
+  const value = process.env.PARK_GUIDE_API_ORIGIN?.trim();
+  assert(!release || value, 'Set PARK_GUIDE_API_ORIGIN to a public HTTPS origin for a pilot APK');
+  if (!value) return {mode:'bundled'};
+  const url = URL.canParse(value) ? new URL(value) : null;
+  assert(url?.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname === '/',
+    'PARK_GUIDE_API_ORIGIN must be a public HTTPS origin');
+  return {mode:'api', origin:url.origin};
+}
+
+function androidVersionCode() {
+  if (target !== 'android') return;
+  const value = process.env.PARK_GUIDE_VERSION_CODE;
+  if (value === undefined && !release) return;
+  assert(/^[1-9][0-9]{0,9}$/.test(value ?? '') && Number(value) <= 2100000000,
+    'Set PARK_GUIDE_VERSION_CODE to an integer from 1 to 2100000000');
+  return Number(value);
+}
+
+const config = visitorConfig();
+const requestedVersionCode = androidVersionCode();
+const output = join(root, 'dist', 'visitor');
+mkdirSync(output, {recursive:true});
+const stage = mkdtempSync(join(output, target + '-'));
+const web = join(stage, 'web');
+const demo = join(root, 'public', 'demo');
+const skip = ['meeting3d', 'assets/pet-reactions', 'assets/fallback-wardrobe', 'align.html', 'guide-publication.json'];
+cpSync(demo, join(web, 'demo'), {recursive:true, filter(file) {
+  const path = relative(demo, file).split(sep).join('/');
+  return !skip.some(name => path === name || path.startsWith(name + '/'));
+}});
+writeFileSync(join(web, 'demo', 'guide-config.js'), `window.parkGuideConfig = Object.freeze(${JSON.stringify(config)});\n`);
+writeFileSync(join(web, 'index.html'), `<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="0;url=demo/index.html#park">
+  <title>Парк животных</title>
+</head>
+<body><a href="demo/index.html#park">Открыть путеводитель</a></body>
+</html>
+`);
+
+function run(command, args, cwd = stage) {
+  execFileSync(command, args, {cwd, stdio:'inherit'});
+}
+
+function prepareNative() {
+  const native = join(root, target);
+  cpSync(native, join(stage, target), {recursive:true, filter(file) {
+    return !relative(native, file).split(sep).some(name => [
+      '.gradle', '.swiftpm', 'build', 'local.properties', 'google-services.json', 'GoogleService-Info.plist',
+      'capacitor-cordova-android-plugins', 'capacitor-cordova-ios-plugins', 'public', 'Pods', 'DerivedData', 'xcuserdata',
+    ].includes(name) || /\.(apk|aab|jks|keystore|p12|mobileprovision)$/i.test(name));
+  }});
+  const dependencies = {};
+  const modules = join(stage, 'node_modules', '@capacitor');
+  mkdirSync(modules, {recursive:true});
+  for (const name of [target, 'core', 'preferences']) {
+    const module = join(root, 'node_modules', '@capacitor', name);
+    dependencies['@capacitor/' + name] = JSON.parse(readFileSync(join(module, 'package.json'), 'utf8')).version;
+    cpSync(module, join(modules, name), {recursive:true});
+  }
+  writeFileSync(join(stage, 'package.json'), JSON.stringify({name:'park-visitor', version:'3.0.0', private:true, dependencies}));
+  writeFileSync(join(stage, 'capacitor.config.json'), JSON.stringify({
+    appId:'by.animalpark.mapmodule', appName:'Парк животных', webDir:'web',
+    server:{hostname:'localhost', androidScheme:'https', iosScheme:'capacitor'},
+  }));
+  const cli = join(root, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor');
+  run(process.execPath, [cli, target === 'android' ? 'sync' : 'copy', target]);
+}
+
+function buildAndroid() {
+  const windows = process.platform === 'win32';
+  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+  assert(sdk, 'Set ANDROID_HOME to the Android SDK with platform 36 and build-tools 36.0.0');
+  const android = join(stage, 'android');
+  const gradle = process.env.PARK_GUIDE_GRADLE_HOME
+    ? ['-jar', join(process.env.PARK_GUIDE_GRADLE_HOME, 'lib', 'gradle-gradle-cli-main-8.14.3.jar')]
+    : ['-cp', 'gradle/wrapper/gradle-wrapper.jar', 'org.gradle.wrapper.GradleWrapperMain'];
+  const variant = release ? 'release' : 'debug';
+  const task = release ? ':app:assembleRelease' : ':app:assembleDebug';
+  run(java, [...gradle, task, '-PparkVisitorBuild', '--console=plain',
+    ...(release ? ['-PparkVisitorRelease'] : []), ...(offline ? ['--offline'] : []),
+    ...(requestedVersionCode === undefined ? [] : [`-PparkVisitorVersionCode=${requestedVersionCode}`]),
+    ...(windows ? ['-Pandroid.overridePathCheck=true'] : []),
+  ], android);
+
+  const built = join(android, 'app', 'build', 'outputs', 'apk', variant);
+  const {applicationId, elements} = JSON.parse(readFileSync(join(built, 'output-metadata.json'), 'utf8'));
+  assert.equal(applicationId, release ? 'by.animalpark.mapmodule' : 'by.animalpark.mapmodule.preview');
+  assert.equal(elements.length, 1);
+  const {outputFile, versionCode, versionName} = elements[0];
+  if (requestedVersionCode !== undefined) assert.equal(versionCode, requestedVersionCode);
+  const apk = join(built, outputFile);
+  const tools = join(resolve(sdk), 'build-tools', '36.0.0');
+  const manifest = execFileSync(join(tools, windows ? 'aapt2.exe' : 'aapt2'), ['dump', 'badging', apk], {encoding:'utf8'});
+  assert(manifest.includes(`name='${applicationId}' versionCode='${versionCode}' versionName='${versionName}'`));
+  run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', '--print-certs', apk]);
+  run(java, [join(root, 'scripts', 'VerifyVisitorAssets.java'), apk, web]);
+  const artifacts = join(root, 'release', 'android');
+  mkdirSync(artifacts, {recursive:true});
+  const name = release ? `AnimalPark-${versionName}-pilot-r${versionCode}` : `AnimalPark-3.0-test-r${versionCode}`;
+  const result = join(artifacts, `${name}${config.mode === 'api' ? '-api' : ''}.apk`);
+  copyFileSync(apk, result);
+  console.log(result);
+}
+
+if (target !== 'web') prepareNative();
+if (target === 'android') buildAndroid();
+else console.log(target === 'ios' ? join(stage, 'ios') : web);

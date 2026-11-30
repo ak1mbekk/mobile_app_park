@@ -1,8 +1,12 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { once } = require('node:events');
+const { mkdtemp, readFile, rm, unlink, writeFile } = require('node:fs/promises');
 const { createServer } = require('node:http');
-const { resolve } = require('node:path');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const demo = resolve(__dirname, '../public/demo');
@@ -23,13 +27,30 @@ async function listen(server) {
   return server.address().port;
 }
 
-async function waitForHealth(base, child) {
-  for (let attempt = 0; attempt < 60 && child.exitCode === null; attempt++) {
-    const response = await fetch(base + '/api/health').catch(() => null);
-    if (response?.ok && (await response.json()).source === 'zookeeper') return;
-    await new Promise(resolve => setTimeout(resolve, 100));
+async function waitForHealth(base, child, state, status = 200, persistence, lastError) {
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
+    const response = await fetch(base + '/api/health', {signal:AbortSignal.timeout(1000)}).catch(() => null);
+    const health = await response?.json().catch(() => null);
+    if (response?.status === status && health?.source === 'zookeeper' && health.publication?.state === state &&
+        (!persistence || health.publication.persistence === persistence) &&
+        (lastError === undefined || health.publication.lastError === lastError)) return health;
+    await delay(100);
   }
-  throw new Error('The guide server did not accept the public snapshot');
+  const outcome = lastError === undefined ? '' : ' and lastError ' + lastError;
+  throw new Error('The guide server did not report publication state ' + state + outcome);
+}
+
+function assertNoPublicationHealthHeaders(response) {
+  assert.equal(response.headers.get('x-park-publication-state'),null);
+  assert.equal(response.headers.get('x-park-publication-age-seconds'),null);
+}
+
+async function stop(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child,'exit',{signal:AbortSignal.timeout(5000)});
+  child.kill();
+  await exited;
 }
 
 (async () => {
@@ -49,33 +70,57 @@ async function waitForHealth(base, child) {
     vetVisits:[{diagnosis:privateText}],
   };
   let reads = 0;
-  const upstream = createServer((request,response) => {
+  let status = 200;
+  let responseBody = snapshot;
+  let responseGate;
+  const upstream = createServer(async (request,response) => {
     if (request.method !== 'GET' || request.url !== '/visitor-publication' || request.headers['x-api-key'] !== testKey) {
       response.writeHead(403).end();
       return;
     }
     reads++;
-    response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(snapshot));
+    if (responseGate) await responseGate;
+    response.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(responseBody));
   });
   const upstreamUrl = 'http://127.0.0.1:' + await listen(upstream);
   const reservation = createServer();
   const port = await listen(reservation);
   await new Promise(resolve => reservation.close(resolve));
   const base = 'http://127.0.0.1:' + port;
-  const child = spawn(guideBinary,[],{windowsHide:true,stdio:['ignore','ignore','inherit'],env:{
+  const stateDir = await mkdtemp(join(tmpdir(),'park-guide-publication-'));
+  const savedPath = join(stateDir,'publication.json');
+  const start = (directory = stateDir) => spawn(guideBinary,[],{windowsHide:true,stdio:['ignore','ignore','inherit'],env:{
     ...process.env, PARK_GUIDE_ADDR:'127.0.0.1:' + port, PARK_GUIDE_DEMO_DIR:demo,
+    PARK_GUIDE_STATE_DIR:directory,
     PARK_GUIDE_ZOOKEEPER_EXPORT_URL:upstreamUrl + '/visitor-publication',
     PARK_GUIDE_ZOOKEEPER_READ_KEY:testKey,
+    PARK_GUIDE_WEBVIEW_ORIGINS:'https://localhost,capacitor://localhost',
   }});
+  let child = start();
   let browser;
+  let testFailed = false;
   try {
-    await waitForHealth(base,child);
+    const healthy = await waitForHealth(base,child,'fresh',200,'ok',null);
+    assert(Number.isInteger(healthy.publication.lastAttemptAtUnixSeconds));
     assert.equal(reads,1);
     const manifest = await (await fetch(base + '/api/v1/guide')).json();
     assert.deepEqual(manifest.resources.map(resource => resource.id),['publication']);
-    const published = await (await fetch(base + manifest.resources[0].href)).text();
+    for (const origin of ['https://localhost', 'capacitor://localhost', 'https://other.example']) {
+      const snapshot = await fetch(base + manifest.resources[0].href, {headers:{origin}});
+      assert.equal(snapshot.status,200);
+      assert.equal(snapshot.headers.get('access-control-allow-origin'),origin.endsWith('://localhost') ? origin : null);
+      if (origin.endsWith('://localhost')) assert.match(snapshot.headers.get('access-control-expose-headers'),/^etag$/i);
+      await snapshot.body.cancel();
+    }
+    const publishedResponse = await fetch(base + manifest.resources[0].href);
+    const etag = publishedResponse.headers.get('etag');
+    assertNoPublicationHealthHeaders(publishedResponse);
+    const published = await publishedResponse.text();
     assert(!published.includes(testKey) && !published.includes(privateText));
     const first = JSON.parse(published);
+    const stored = await readFile(savedPath,'utf8');
+    assert(!stored.includes(testKey) && !stored.includes(privateText) && !stored.includes(upstreamUrl));
+    assert.deepEqual(JSON.parse(stored).publication,first);
     assert.equal(first.mapAlignment.animalPositions,undefined);
     assert.equal(first.feedings.daily[0].species,'karakal');
     assert.equal(first.feedings.byDate['2090-06-01'][0].species,'karakal');
@@ -138,10 +183,10 @@ async function waitForHealth(base, child) {
     }
 
     let refreshes = 0;
-    let fail = false;
+    let errorStatus;
     await context.route('**/guide-publication.json', route => {
       refreshes++;
-      return fail ? route.fulfill({status:503,json:{error:'unavailable'}}) : route.fulfill({json:second});
+      return errorStatus ? route.fulfill({status:errorStatus,json:{error:'unavailable'}}) : route.fulfill({json:second});
     });
     await feeding.evaluate(() => Promise.all([window.parkSchedule.load(),window.parkSchedule.load()]));
     assert.equal(refreshes,1);
@@ -151,10 +196,36 @@ async function waitForHealth(base, child) {
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.locator('.place-info').getByRole('heading',{name:'Вольер из обновления',exact:true}).waitFor();
     assert.deepEqual(await Promise.all([page,feeding].map(tab => tab.evaluate(() => performance.timeOrigin))),times);
-    fail = true;
-    await feeding.evaluate(() => window.parkSchedule.load());
-    await feeding.getByRole('heading',{name:'Кормление из обновления',exact:true}).waitFor();
+    for (const status of [503, 404]) {
+      errorStatus = status;
+      await feeding.evaluate(() => window.parkSchedule.load());
+      await feeding.getByRole('heading',{name:'Кормление из обновления',exact:true}).waitFor();
+      assert.equal(await feeding.evaluate(() => window.parkGuideData.live),true);
+    }
     await context.unroute('**/guide-publication.json');
+    let sentPartialBody = false;
+    const hangingBody = createServer((request, response) => {
+      response.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':base});
+      response.write('{"animals":[');
+      sentPartialBody = true;
+    });
+    const hangingPort = await listen(hangingBody);
+    try {
+      const start = Date.now();
+      const read = feeding.evaluate(async url => {
+        const fetchPage = window.fetch;
+        window.fetch = (input, options) => fetchPage(String(input).endsWith('/guide-publication.json') ? url : input, options);
+        try { return Boolean(await window.parkGuideData.refresh()); }
+        finally { window.fetch = fetchPage; }
+      }, 'http://127.0.0.1:' + hangingPort + '/hanging');
+      const timeout = AbortSignal.timeout(9000);
+      const aborted = once(timeout,'abort').then(() => { throw Error('Publication request did not time out during the response body'); });
+      assert.equal(await Promise.race([read, aborted]),true);
+      assert(sentPartialBody && Date.now() - start >= 3000, 'The browser must reach the server and wait for the body deadline');
+    } finally {
+      hangingBody.closeAllConnections();
+      await new Promise(resolve => hangingBody.close(resolve));
+    }
     await context.setOffline(true);
     await feeding.reload();
     await feeding.getByRole('heading',{name:'Кормление из обновления',exact:true}).waitFor();
@@ -165,11 +236,116 @@ async function waitForHealth(base, child) {
     await page.locator('.place-info').getByRole('heading',{name:'Вольер из обновления',exact:true}).waitFor();
     assert.deepEqual(upstreamRequests,[]);
     assert.deepEqual(requestsWithApiKey,[]);
-    console.log('ZooKeeper contract, feeding photo, in-place refresh, request deduplication, failure fallback and offline snapshot passed.');
+    console.log('ZooKeeper contract, WebView CORS, live refresh, HTTP failure, stalled response body and offline snapshot passed.');
+
+    for (const [failedStatus, expectedError] of [[503, 'http-status'], [200, 'invalid-snapshot']]) {
+      await stop(child);
+      status = failedStatus;
+      responseBody = {...snapshot, animals:[]};
+      let releaseResponse;
+      responseGate = new Promise(resolve => { releaseResponse = resolve; });
+      const refresh = once(upstream, 'request', {signal:AbortSignal.timeout(6000)});
+      child = start();
+      try {
+        await refresh;
+        const restoredAtStartup = await waitForHealth(base,child,'stale',200,'ok',null);
+        assert.equal(restoredAtStartup.publication.lastAttemptAtUnixSeconds,null);
+      } finally {
+        responseGate = undefined;
+        releaseResponse();
+      }
+      const health = await waitForHealth(base,child,'stale',200,'ok',expectedError);
+      assert.equal(health.status,'degraded');
+      assert(Number.isInteger(health.publication.lastAttemptAtUnixSeconds));
+      assert.equal(health.publication.lastSuccessfulSyncAtUnixSeconds,healthy.publication.lastSuccessfulSyncAtUnixSeconds);
+      assert(health.publication.ageSeconds >= healthy.publication.ageSeconds);
+      assert.equal(health.publication.version,healthy.publication.version);
+      const restored = await fetch(base + manifest.resources[0].href);
+      assert.equal(restored.status,200);
+      assert.equal(restored.headers.get('etag'),etag);
+      assertNoPublicationHealthHeaders(restored);
+      assert.equal(await restored.text(),published);
+      const unchanged = await fetch(base + manifest.resources[0].href,{headers:{'if-none-match':etag}});
+      assert.equal(unchanged.status,304);
+      assertNoPublicationHealthHeaders(unchanged);
+      assert.equal(await readFile(savedPath,'utf8'),stored);
+    }
+    console.log('HTTP 503 and invalid HTTP 200 passed after Rust recorded the completed failed polls.');
+
+    await stop(child);
+    responseBody = {...snapshot, animals:[{...snapshot.animals[0], name:'Каракал из нового снимка'}]};
+    child = start();
+    const updated = await waitForHealth(base,child,'fresh',200,'ok',null);
+    assert.notEqual(updated.publication.version,healthy.publication.version);
+    assert.equal(JSON.parse(await readFile(savedPath,'utf8')).publication.animals[0].name,responseBody.animals[0].name);
+
+    await stop(child);
+    const blockedDirectory = join(stateDir,'unavailable');
+    await writeFile(blockedDirectory,'fixture blocking state directory');
+    try {
+      child = start(blockedDirectory);
+      const degraded = await waitForHealth(base,child,'fresh',200,'failing');
+      assert.equal(degraded.status,'degraded');
+      const live = await fetch(base + '/demo/guide-publication.json');
+      assert.equal(live.status,200);
+      assertNoPublicationHealthHeaders(live);
+      assert.equal((await live.json()).animals[0].name,responseBody.animals[0].name);
+    } finally {
+      await stop(child);
+      await unlink(blockedDirectory);
+    }
+
+    status = 503;
+    const older = structuredClone(first);
+    older.animals[0].diagnosis = privateText;
+    older.feedings.daily[0].species = ['unknown','karakal'];
+    const olderBody = JSON.stringify(older,null,2);
+    const olderHash = createHash('sha256').update(olderBody).digest('hex');
+    const olderHeader = JSON.stringify({
+      storageVersion:1, lastSuccessfulSyncAtUnixSeconds:healthy.publication.lastSuccessfulSyncAtUnixSeconds,
+      version:olderHash,
+    });
+    const olderFile = olderHeader.slice(0,-1) + ',"publication":' + olderBody + '}';
+    await writeFile(savedPath,olderFile);
+    child = start();
+    const migrated = await waitForHealth(base,child,'stale',200,'ok');
+    assert.equal(migrated.publication.lastSuccessfulSyncAtUnixSeconds,healthy.publication.lastSuccessfulSyncAtUnixSeconds);
+    assert.notEqual(migrated.publication.version,olderHash);
+    const restored = await fetch(base + '/demo/guide-publication.json');
+    assert.equal(restored.status,200);
+    const restoredBody = await restored.text();
+    const restoredHash = createHash('sha256').update(restoredBody).digest('hex');
+    assert.equal(migrated.publication.version,restoredHash);
+    assert.equal(restored.headers.get('etag'),'"' + restoredHash + '"');
+    assert.deepEqual(JSON.parse(restoredBody),first);
+
+    for (const damaged of [olderFile.replace(first.animals[0].name,'Изменённая запись без новой суммы'), '{"publication":']) {
+      await stop(child);
+      await writeFile(savedPath,damaged);
+      child = start();
+      await waitForHealth(base,child,'unavailable',503,'failing','http-status');
+      assert.equal((await fetch(base + '/demo/guide-publication.json')).status,503);
+    }
+    await stop(child);
+    child = start(demo);
+    const [exitCode] = await once(child, 'exit', {signal:AbortSignal.timeout(5000)});
+    assert.notEqual(exitCode,0,'The state directory must be outside visitor assets');
+    console.log('Older public snapshot restored with current filtering; altered and malformed snapshots were rejected.');
+    console.log('Rust restart, live publication with failing storage, stable ETag and atomic snapshot replacement passed.');
+  } catch (error) {
+    testFailed = true;
+    throw error;
   } finally {
-    await browser?.close();
-    child.kill();
-    upstream.closeAllConnections();
-    await new Promise(resolve => upstream.close(resolve));
+    try {
+      await browser?.close();
+      await stop(child);
+      upstream.closeAllConnections();
+      await new Promise((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
+      // stateDir is a private, test-owned directory created by mkdtemp.
+      await rm(stateDir,{recursive:true,force:true});
+    } catch (error) {
+      if (!testFailed) throw error;
+      console.error('Publication test cleanup also failed:', error);
+    }
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

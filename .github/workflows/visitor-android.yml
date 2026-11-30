@@ -1,0 +1,54 @@
+name: Visitor Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['3.0']
+  pull_request:
+    branches: ['3.0']
+
+permissions:
+  contents: read
+
+jobs:
+  verify-publication:
+    name: Rust and ZooKeeper publication
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Test Rust server
+        run: cargo test --locked --manifest-path server/Cargo.toml
+      - name: Build Rust server for browser tests
+        run: cargo build --locked --manifest-path server/Cargo.toml
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/park-guide-browser" --no-save --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/park-guide-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Check visitor publication and offline fallback
+        run: |
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/park-guide-browser/node_modules/playwright" \
+            node scripts/check-guide-publication.cjs ./server/target/debug/park-guide-server
+
+  verify-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm run visitor:android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visitor-android-preview
+          path: release/android/AnimalPark-3.0-test-*.apk

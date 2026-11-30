@@ -1,7 +1,7 @@
 use axum::{
     body::Body,
     extract::{Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
     response::{IntoResponse, Redirect, Response},
     routing::get,
     Router,
@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tokio::net::TcpListener;
-use tower_http::services::ServeDir;
+use tower_http::{cors::CorsLayer, services::ServeDir};
 
 mod data;
 mod publication;
@@ -31,6 +31,7 @@ const RELEASE_FILES: &[&str] = &[
     "map.html",
     "guide.webmanifest",
     "guide-worker.js",
+    "guide-config.js",
     "guide-data.js",
     "guide-offline.js",
     "audio-guide.js",
@@ -184,12 +185,43 @@ async fn health(State(guide): State<Guide>) -> Response {
     if let Err(error) = check_release(&guide.demo_dir).await {
         return unavailable(error);
     }
-    let source: &[u8] = match &guide.publication {
-        Some(publication) if publication.current().await.is_none() => return publication_unavailable(),
-        Some(_) => br#"{"status":"ok","source":"zookeeper"}"#,
-        None => br#"{"status":"ok","source":"park-files"}"#,
+    let Some(source) = &guide.publication else {
+        return json_response(br#"{"status":"ok","source":"park-files"}"#.to_vec(), StatusCode::OK, "no-store");
     };
-    json_response(source.to_vec(), StatusCode::OK, "no-store")
+    let state = source.state().await;
+    let fresh = state.is_fresh();
+    let Some(snapshot) = state.snapshot else {
+        let health = serde_json::json!({
+            "status": "unavailable",
+            "source": "zookeeper",
+            "publication": {
+                "state": "unavailable",
+                "persistence": state.persistence,
+                "lastAttemptAtUnixSeconds": state.last_attempt_at,
+                "lastError": state.last_error,
+            },
+            "error": "guide-publication-unavailable",
+        });
+        return json_response(
+            health.to_string().into_bytes(),
+            StatusCode::SERVICE_UNAVAILABLE, "no-store",
+        );
+    };
+    let healthy = fresh && state.persistence != publication::Persistence::Failing;
+    let health = serde_json::json!({
+        "status": if healthy { "ok" } else { "degraded" },
+        "source": "zookeeper",
+        "publication": {
+            "state": if fresh { "fresh" } else { "stale" },
+            "persistence": state.persistence,
+            "version": snapshot.version.as_ref(),
+            "lastAttemptAtUnixSeconds": state.last_attempt_at,
+            "lastError": state.last_error,
+            "lastSuccessfulSyncAtUnixSeconds": snapshot.synced_at,
+            "ageSeconds": publication::unix_seconds().saturating_sub(snapshot.synced_at),
+        },
+    });
+    json_response(health.to_string().into_bytes(), StatusCode::OK, "no-store")
 }
 
 async fn load_manifest(directory: &Path) -> io::Result<Vec<u8>> {
@@ -211,12 +243,12 @@ async fn load_manifest(directory: &Path) -> io::Result<Vec<u8>> {
 async fn manifest(State(guide): State<Guide>, request: HeaderMap) -> Response {
     if let Some(source) = &guide.publication {
         let Some(snapshot) = source.current().await else { return publication_unavailable(); };
-        let version = checksum(&snapshot);
+        let version = snapshot.version.to_string();
         let resources = vec![Resource {
             id: "publication",
             href: format!("/demo/guide-publication.json?v={version}"),
             version: version.clone(),
-            bytes: snapshot.len(),
+            bytes: snapshot.body.len(),
         }];
         let manifest = Manifest { version: version.clone(), resources };
         return versioned_json(&request, serde_json::to_vec(&manifest).expect("serialize guide manifest"), &version);
@@ -237,7 +269,7 @@ fn publication_unavailable() -> Response {
 async fn read_resource(guide: &Guide, file: &str, id: &str) -> io::Result<Vec<u8>> {
     let Some(source) = &guide.publication else { return read_json(&guide.demo_dir, file).await; };
     let snapshot = source.current().await.ok_or_else(|| io::Error::other("ZooKeeper publication is not available"))?;
-    let data: serde_json::Value = serde_json::from_slice(&snapshot)?;
+    let data: serde_json::Value = serde_json::from_slice(&snapshot.body)?;
     let value = data.get(id).ok_or_else(|| io::Error::other("Resource missing in ZooKeeper publication"))?;
     Ok(serde_json::to_vec(value)?)
 }
@@ -245,14 +277,17 @@ async fn read_resource(guide: &Guide, file: &str, id: &str) -> io::Result<Vec<u8
 async fn public_snapshot(State(guide): State<Guide>, Query(pinned): Query<ResourceVersion>, request: HeaderMap) -> Response {
     let Some(source) = &guide.publication else { return StatusCode::NOT_FOUND.into_response(); };
     let Some(snapshot) = source.current().await else { return publication_unavailable(); };
-    let version = checksum(&snapshot);
-    if pinned.v.is_some_and(|expected| expected != version) {
+    if pinned.v.is_some_and(|expected| expected != snapshot.version.as_ref()) {
         return json_response(br#"{"error":"guide-version-changed"}"#.to_vec(), StatusCode::CONFLICT, "no-store");
     }
-    versioned_json(&request, snapshot.to_vec(), &version)
+    versioned_json(&request, snapshot.body.to_vec(), &snapshot.version)
 }
 
-fn router(guide: Guide) -> Router {
+fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
+    let snapshot_cors = CorsLayer::new()
+        .allow_origin(webview_origins)
+        .allow_methods([Method::GET])
+        .expose_headers([header::ETAG]);
     let mut routes = Router::new()
         .route("/", get(|| async { Redirect::temporary("/demo/index.html") }))
         .route("/demo", get(|uri: Uri| async move {
@@ -261,7 +296,7 @@ fn router(guide: Guide) -> Router {
         }))
         .route("/api/health", get(health))
         .route("/api/v1/guide", get(manifest))
-        .route("/demo/guide-publication.json", get(public_snapshot));
+        .route("/demo/guide-publication.json", get(public_snapshot).layer(snapshot_cors));
 
     for (file, id) in RESOURCES {
         routes = routes.route(
@@ -295,15 +330,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("public/demo"))
         .canonicalize()?;
+    let webview_origins = env::var("PARK_GUIDE_WEBVIEW_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(|origin| {
+            let uri: Uri = origin.parse()?;
+            if !matches!(uri.scheme_str(), Some("https" | "capacitor")) || uri.host().is_none()
+                || uri.authority().is_some_and(|authority| authority.as_str().contains('@'))
+                || uri.query().is_some() || !matches!(uri.path(), "" | "/") || origin.ends_with('/') || origin.contains('#')
+            {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "Expected an exact WebView origin without a trailing slash").into());
+            }
+            Ok(origin.parse::<HeaderValue>()?)
+        })
+        .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
     check_release(&demo_dir).await?;
-    let publication = publication::Source::from_env()?;
+    let publication = publication::Source::from_env(&demo_dir)?;
     if let Some(source) = publication.clone() {
         tokio::spawn(source.poll());
     }
 
     let listener = TcpListener::bind(address).await?;
     println!("Park guide server listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router(Guide { demo_dir, publication }))
+    axum::serve(listener, router(Guide { demo_dir, publication }, webview_origins))
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

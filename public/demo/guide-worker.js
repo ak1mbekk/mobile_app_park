@@ -1,14 +1,14 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide64';
+const cacheName = 'animal-park-map:zoo-guide66';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
-  'audio-stops.js','audio-guide.js','guide-theme.js','guide-data.js','vendor/slide-tabs/tabs.js',
+  'audio-stops.js','audio-guide.js','guide-theme.js','guide-config.js','guide-data.js','vendor/slide-tabs/tabs.js',
   'assets/species/alpaka.webp','assets/species/oslyi.webp','assets/species/burskaya-koza.webp',
   'assets/species/bactrian-camel.jpg','assets/species/lamancha-goat.jpg',
   'assets/species/evropeyskaya-lan.webp','assets/species/vatusi.webp','assets/lemur.webp','assets/tamarin.webp',
-  'map.html','guide-ui.css','assets/caracal.webp','assets/species/filin.webp','assets/species/lama.webp','base.css','park-home.css','park-home.js','guide-history.js','guide-tab-motion.js','park-schedule.js','feeding-model.js','catalog.js','feedings.js','feedings.css',
+  'map.html','guide-ui.css','assets/caracal.webp','assets/species/filin.webp','assets/species/lama.webp','base.css','park-home.css','park-home.js','guide-history.js','guide-tab-motion.js','park-schedule.js','feeding-model.js','catalog-window.js','catalog.js','feedings.js','feedings.css',
   'feeding-programme.json','catalogue.json','vendor/park-menu/menu.css','guide-shell.css','catalog-editorial.css',
   'assets/species/kinkazhu.webp','assets/species/belyij-aist.webp','assets/species/indijskij-dikobraz.webp',
   'assets/species/nosuxa.webp','assets/species/surikatyi.webp',

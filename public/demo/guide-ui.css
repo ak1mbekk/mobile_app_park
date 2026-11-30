@@ -193,7 +193,7 @@ body.in-guide .visitor-screen .p-content h1.p-title,#animals #catalog-title {
 #animals .catalog-classes { display:flex; flex-wrap:wrap; gap:8px; }
 #animals .catalog-classes button { flex:0 1 auto; background:var(--z-cloud); color:var(--z-ink); border:0; border-radius:12px; }
 #animals .catalog-classes button[aria-pressed=true] { background:var(--z-lime); color:var(--z-on-lime); }
-#animals .animalcard,#animals .animalcard.catalog-feature { display:flex; flex-flow:column; justify-content:flex-end; align-items:stretch; aspect-ratio:1.15; border:0; border-radius:16px; min-height:0; grid-column:auto; background:var(--z-cloud); }
+#animals .animalcard,#animals .animalcard.catalog-feature { display:flex; flex-flow:column; justify-content:flex-end; align-items:stretch; aspect-ratio:var(--catalog-card-ratio); border:0; border-radius:16px; min-height:0; grid-column:auto; background:var(--z-cloud); }
 #animals .animalcard[hidden] { display:none; }
 #animals .animalcard>img { position:absolute; inset:0; height:100%; width:100%; object-fit:cover; }
 #animals .animalcard .catalog-card-copy { position:relative; flex:0 1 auto; inset:auto; padding:12px; gap:4px; text-align:left; }

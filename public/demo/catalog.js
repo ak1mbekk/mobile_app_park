@@ -7,26 +7,34 @@
   const empty = document.getElementById('animalEmpty');
   const classes = document.getElementById('animalClasses');
   const groupOrder = ['Млекопитающие','Птицы','Другие'];
+  const featuredSlugs = ['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
   const groupOfCategory = new Map([
     ...['Млекопитающие','Парнокопытные','Парнокопытное','Приматы','Грызуны','Хищные'].map(name=>[name,'Млекопитающие']),
     ...['Другие птицы','Хищные птицы','Экзотические птицы'].map(name=>[name,'Птицы'])
   ]);
   const normalize = text => text.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();
   const bySlug = new Map();
+  const list = window.createParkCatalogWindow(grid, makeCard);
   let catalogRequest;
-  let cardsReady = false;
+  let catalogueLoaded = false;
   window.parkGuide.speciesName=slug=>bySlug.get(slug)?.name;
   window.parkGuide.speciesPhoto=slug=>bySlug.get(slug)?.thumbnail;
-  let entries = [];
+  let entries = [...grid.querySelectorAll('.animalcard')].map(fallbackCard => {
+    const category = fallbackCard.querySelector('small')?.textContent || '';
+    const group = groupOfCategory.get(category) || 'Другие';
+    return {fallbackCard, group, route:fallbackCard.dataset.go, text:normalize(fallbackCard.textContent + ' ' + group)};
+  });
+  let matches = [];
   let selectedGroup = 'Все';
   let returnCard = '';
+  let returnScroll;
   let focusPending = false;
 
   // Keep filters on the catalogue's own history entry. A new visit starts clean,
   // while Back (including after a detail/map reload) restores this exact visit.
   function saveSelection() {
     if (!section.classList.contains('current')) return;
-    history.replaceState({...history.state,catalogState:{query:search.value,group:selectedGroup,card:returnCard}},'');
+    history.replaceState({...history.state,catalogState:{query:search.value,group:selectedGroup,card:returnCard,scrollTop:returnScroll}},'');
   }
   function restoreSelection() {
     const state=history.state?.catalogState;
@@ -34,23 +42,20 @@
     const routeGroup = groupOrder.find(group => location.hash === '#animals/' + encodeURIComponent(group));
     selectedGroup=state ? (groupOrder.includes(state.group) ? state.group : 'Все') : (routeGroup || 'Все');
     returnCard=typeof state?.card==='string'?state.card:'';
+    returnScroll=returnCard && Number.isFinite(state?.scrollTop)?state.scrollTop:undefined;
     searchPanel.hidden=!search.value;
     searchToggle.setAttribute('aria-expanded',String(!searchPanel.hidden));
   }
   function restoreFocus() {
     if (!focusPending || !section.classList.contains('current')) return;
-    const card=entries.find(entry=>!entry.card.hidden && entry.card.dataset.go===returnCard)?.card;
-    if (returnCard && !card && !cardsReady && catalogRequest) return;
+    const index = returnCard ? matches.findIndex(entry => entry.route === returnCard) : -1;
+    if (returnCard && index < 0 && !catalogueLoaded && catalogRequest) return;
     focusPending=false;
-    (card || document.getElementById('catalog-title')).focus();
+    if (index >= 0) list.focus(index, returnScroll);
+    else document.getElementById('catalog-title').focus({preventScroll:true});
   }
 
-  function indexCards() {
-    entries = [...grid.querySelectorAll('.animalcard')].map(card => {
-      const category=card.dataset.category || card.querySelector('small')?.textContent || '';
-      const group=groupOfCategory.get(category) || 'Другие';
-      return {card,group,text:normalize([card.textContent,category,group,card.dataset.scientific||''].join(' '))};
-    });
+  function updateGroups() {
     const groups=groupOrder.filter(group=>entries.some(entry=>entry.group===group));
     if(bySlug.size && !groups.includes(selectedGroup)) selectedGroup='Все';
     classes.replaceChildren(...['Все',...groups].map(group=>{
@@ -60,31 +65,38 @@
       return control;
     }));
     classes.hidden=groups.length<2;
-    filter();
   }
   function filter() {
     const words = normalize(search.value).split(' ').filter(Boolean);
-    let found = 0;
-    for (const {card,text,group} of entries) {
-      card.hidden = (selectedGroup!=='Все' && group!==selectedGroup) || !words.every(word=>text.includes(word));
-      card.classList.toggle('catalog-feature',card.dataset.go==='species/evropeyskaya-lan' && !words.length && selectedGroup==='Все');
-      if (!card.hidden) {
-        found++;
-      }
-    }
+    const filtered = Boolean(words.length) || selectedGroup !== 'Все';
+    matches = entries.filter(({text, group}) =>
+      (selectedGroup === 'Все' || group === selectedGroup) && words.every(word => text.includes(word)));
     for(const button of classes.children)button.setAttribute('aria-pressed',String(button.dataset.group===selectedGroup));
-    empty.hidden = found > 0;
-    document.getElementById('catalog-count').textContent=words.length||selectedGroup!=='Все'?'Найдено: '+found:'В каталоге: '+found;
-    section.classList.toggle('catalog-filtered',Boolean(words.length)||selectedGroup!=='Все');
+    empty.hidden = matches.length > 0;
+    document.getElementById('catalog-count').textContent=(filtered?'Найдено: ':'В каталоге: ')+matches.length;
+    section.classList.toggle('catalog-filtered',filtered);
+    list.setItems(matches, !filtered);
+  }
+  function applyFilter() {
+    returnCard = '';
+    returnScroll = undefined;
+    focusPending = false;
+    filter();
+    saveSelection();
   }
   classes.addEventListener('click',event=>{
     const button=event.target.closest('button[data-group]');
     if(!button)return;
-    selectedGroup=button.dataset.group;returnCard='';filter();saveSelection();
+    selectedGroup=button.dataset.group;
+    applyFilter();
   });
   grid.addEventListener('click',event=>{
     const card=event.target.closest('.animalcard[data-go]');
-    if(card){returnCard=card.dataset.go;saveSelection();}
+    if(card){
+      returnCard=card.dataset.go;
+      returnScroll=window.scrollY;
+      saveSelection();
+    }
   });
   function detail(loading = false) {
     const entry = bySlug.get(location.hash.slice('#species/'.length));
@@ -136,67 +148,67 @@
       if(!portrait.parentElement){portrait.alt = ''; photo.append(portrait);}
     }
   }
-  function makeCard(entry) {
+  function indexAnimal(animal) {
+    const {category, name, slug, scientific, description} = animal;
+    const group = groupOfCategory.get(category) || 'Другие';
+    const label = category === 'Парнокопытное' ? 'Парнокопытные' : category;
+    const summary = typeof description === 'string' ? description.split(/(?<=[.!?])\s/)[0] : '';
+    const route = slug === 'kapibara' && !window.parkGuideData.live ? 'animal' : 'species/' + slug;
+    const text = normalize([label,name,summary,category,group,scientific].join(' '));
+    return {animal, group, label, route, summary, text};
+  }
+
+  function makeCard({fallbackCard, animal, label, route, summary}, highlightFeature) {
+    if (fallbackCard) return fallbackCard;
     const button = document.createElement('button');
     button.type='button';button.className='animalcard';
-    button.dataset.scientific=entry.scientific||'';
-    button.dataset.category=entry.category;
-    if(entry.slug==='kapibara' && !window.parkGuideData.live) button.dataset.go='animal';
-    else button.dataset.go='species/'+entry.slug;
-    if(entry.thumbnail){
+    button.dataset.go=route;
+    button.classList.toggle('catalog-feature', highlightFeature && animal.slug === 'evropeyskaya-lan');
+    if(animal.thumbnail){
       const photo=document.createElement('img');photo.loading='lazy';photo.decoding='async';photo.alt='';
       photo.onerror = () => photo.remove();
-      photo.src=entry.thumbnail;
+      photo.src=animal.thumbnail;
       button.append(photo);
     }
     const copy=document.createElement('span');copy.className='catalog-card-copy';
     const group=document.createElement('small'), name=document.createElement('b');
-    const subgroup=entry.category==='Парнокопытное'?'Парнокопытные':entry.category;
-    name.textContent=entry.name;
-    group.textContent=subgroup;
+    name.textContent=animal.name;
+    group.textContent=label;
     copy.append(group,name);
-    if(entry.description){
-      const summary=document.createElement('span');summary.className='catalog-card-note';
-      summary.textContent=entry.description.split(/(?<=[.!?])\s/)[0];copy.append(summary);
-    }else if(entry.scientific){
-      const latin=document.createElement('span');latin.className='catalog-card-latin';latin.textContent=entry.scientific;copy.append(latin);
+    if(summary){
+      const note=document.createElement('span');note.className='catalog-card-note';
+      note.textContent=summary;copy.append(note);
+    }else if(animal.scientific){
+      const latin=document.createElement('span');latin.className='catalog-card-latin';latin.textContent=animal.scientific;copy.append(latin);
     }
     const more=document.createElement('span');more.className='catalog-card-more';more.setAttribute('aria-hidden','true');more.textContent='→';copy.append(more);
     button.append(copy);
     return button;
   }
-  search.addEventListener('input',()=>{returnCard='';filter();saveSelection();});
+  search.addEventListener('input',applyFilter);
   searchToggle.addEventListener('click',()=>{
     searchPanel.hidden=!searchPanel.hidden;
     searchToggle.setAttribute('aria-expanded',String(!searchPanel.hidden));
     if(!searchPanel.hidden)search.focus();
   });
   document.getElementById('animalReset').onclick=()=>{
-    search.value='';selectedGroup='Все';returnCard='';filter();saveSelection();
+    search.value='';selectedGroup='Все';applyFilter();
     searchPanel.hidden=false;searchToggle.setAttribute('aria-expanded','true');search.focus();
   };
   if(location.hash==='#animals')restoreSelection();
-  indexCards();
-  function showCatalogCards() {
-    if (cardsReady || !bySlug.size) return;
-    const featured=['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
-    const rest=[...bySlug.values()].filter(entry=>!featured.includes(entry.slug)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
-    const sorted=[...featured.map(slug=>bySlug.get(slug)).filter(Boolean),...rest];
-    grid.replaceChildren(...sorted.map(makeCard));
-    indexCards();
-    cardsReady = true;
-    restoreFocus();
-  }
+  updateGroups();
+  filter();
   function applyCatalogue(data) {
     bySlug.clear();
     for (const entry of data) bySlug.set(entry.slug, entry);
-    cardsReady = false;
+    const rest = [...bySlug.values()].filter(entry => !featuredSlugs.includes(entry.slug))
+      .sort((a,b) => a.name.localeCompare(b.name,'ru'));
+    entries = [...featuredSlugs.map(slug => bySlug.get(slug)).filter(Boolean), ...rest].map(indexAnimal);
+    catalogueLoaded = true;
     document.getElementById('catalog-source-error').hidden = Boolean(data.length);
-    if (!data.length) {
-      grid.replaceChildren();
-      indexCards();
-    }
-    if (section.classList.contains('current')) showCatalogCards();
+    updateGroups();
+    filter();
+    restoreFocus();
     if (document.getElementById('species').classList.contains('current')) detail();
     document.dispatchEvent(new Event('parkcatalogready'));
   }
@@ -221,6 +233,10 @@
   });
   document.addEventListener('conceptscreen', event => {
     const screen = event.detail;
+    if (screen !== 'animals') {
+      focusPending = false;
+      list.hide();
+    }
     if (!['animals','species','map','feed'].includes(screen)) return;
     const canLoad = location.protocol !== 'file:';
     if (screen === 'species') {
@@ -230,9 +246,12 @@
       });
     }
     if (screen === 'animals') {
-      restoreSelection();showCatalogCards();filter();focusPending=true;
+      restoreSelection();
+      filter();
+      list.show();
+      focusPending=true;
       requestAnimationFrame(restoreFocus);
-    } else focusPending=false;
+    }
     if (canLoad && !catalogRequest) catalogRequest = loadCatalog();
   });
 })();

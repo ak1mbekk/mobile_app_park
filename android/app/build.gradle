@@ -1,14 +1,26 @@
 apply plugin: 'com.android.application'
 
+def visitor = providers.gradleProperty('parkVisitorBuild').isPresent()
+def visitorRelease = visitor && providers.gradleProperty('parkVisitorRelease').isPresent()
+def visitorVersion = providers.gradleProperty('parkVisitorVersionCode').orNull
+if (visitor && (visitorRelease || visitorVersion != null) &&
+    (!(visitorVersion ==~ /[1-9][0-9]{0,9}/) || visitorVersion.toLong() > 2100000000L)) {
+    throw new GradleException('Set PARK_GUIDE_VERSION_CODE for the visitor build to an integer from 1 to 2100000000')
+}
+def visitorVersionCode = visitor && visitorVersion != null ? visitorVersion.toInteger() : 10
+
 android {
     namespace = "by.animalpark.mapmodule"
     compileSdk = rootProject.ext.compileSdkVersion
+    if (visitor) {
+        buildToolsVersion "36.0.0"
+    }
     defaultConfig {
         applicationId "by.animalpark.mapmodule"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode visitor ? visitorVersionCode : 1
+        versionName visitor ? (visitorRelease ? '3.0.0' : "3.0-preview.${visitorVersionCode}") : '1.0'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +28,29 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (visitorRelease) {
+        signingConfigs {
+            visitorPilot {
+                def credentials = ['PARK_GUIDE_ANDROID_KEYSTORE', 'PARK_GUIDE_ANDROID_STORE_PASSWORD',
+                                   'PARK_GUIDE_ANDROID_KEY_ALIAS', 'PARK_GUIDE_ANDROID_KEY_PASSWORD'].collect { System.getenv(it) }
+                if (credentials.any { !it }) {
+                    throw new GradleException('Set the four PARK_GUIDE_ANDROID_* signing variables for the pilot APK')
+                }
+                storeFile file(credentials[0])
+                storePassword credentials[1]
+                keyAlias credentials[2]
+                keyPassword credentials[3]
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (visitor) applicationIdSuffix '.preview'
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (visitorRelease) signingConfig signingConfigs.visitorPilot
         }
     }
 }

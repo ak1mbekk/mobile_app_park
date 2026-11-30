@@ -7,9 +7,14 @@
     'feeding-programme.json':'feedings',
   };
   const sourceKey = 'park-guide-publication-source';
-  const cacheKey = new URL('guide-publication.json', location.href);
+  const config = window.parkGuideConfig;
+  const remote = config?.mode === 'api';
+  const bundled = config?.mode === 'bundled' || location.protocol === 'file:';
+  const cacheKey = remote
+    ? new URL('/demo/guide-publication.json', config.origin)
+    : new URL('guide-publication.json', location.href);
   const changes = new EventTarget();
-  const preferSaved = document.currentScript?.hasAttribute('data-prefer-saved');
+  const preferSaved = remote || document.currentScript?.hasAttribute('data-prefer-saved');
   let current, version, pending;
 
   function source() {
@@ -39,29 +44,32 @@
   }
 
   async function publication() {
-    if (location.protocol === 'file:') return {data:null};
     const cache = await publicationCache();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
-    const response = await fetch(cacheKey, {cache:'no-cache', signal:controller.signal})
-      .catch(() => null).finally(() => clearTimeout(timer));
-    if (response?.status === 404) {
-      await cache?.delete(cacheKey).catch(() => {});
-      rememberSource('bundled');
-      return {data:null};
-    }
-    const json = response?.headers.get('content-type')?.includes('application/json');
-    if (json) rememberSource('zookeeper');
-    if (response?.ok && json) {
-      const next = await readSnapshot(response.clone());
-      if (next) {
-        if (next.version !== version) await cache?.put(cacheKey, response).catch(() => {});
-        return next;
+    try {
+      const response = await fetch(cacheKey, {
+        cache:'no-cache', credentials:'omit', redirect:'error', signal:controller.signal,
+      });
+      if (response.status === 404 && !remote && source() !== 'zookeeper' && !current) {
+        rememberSource('bundled');
+      } else if (response.headers.get('content-type')?.includes('application/json')) {
+        if (!remote) rememberSource('zookeeper');
+        if (response.ok) {
+          const next = await readSnapshot(response.clone());
+          if (next) {
+            if (next.version !== version) await cache?.put(cacheKey, response).catch(() => {});
+            return next;
+          }
+        }
       }
+    } catch {
+      // The same fallback covers a disconnected network and an interrupted response body.
+    } finally {
+      clearTimeout(timer);
     }
-    // Keep the newest snapshot already accepted by this document on a network failure.
     if (current) return {data:current,version};
-    return await savedPublication(cache) || {data:json || source() === 'zookeeper' ? false : null};
+    return await savedPublication(cache) || {data:!remote && source() === 'zookeeper' ? false : null};
   }
 
   function accept(next) {
@@ -74,6 +82,7 @@
   }
 
   function refresh() {
+    if (bundled) return Promise.resolve(null);
     if (pending) return pending;
     pending = publication().then(accept).finally(() => { pending = null; });
     return pending;
@@ -84,14 +93,15 @@
     if (current !== undefined) return current;
     if (pending) return pending;
     // A cold start still verifies the source before showing the park's data.
-    const initial = saved || (source() === 'bundled' ? {data:null} : null);
+    const initial = saved || (remote || source() === 'bundled' ? {data:null} : null);
     if (!initial) return refresh();
     accept(initial);
     refresh();
     return current;
   }
 
-  const ready = preferSaved && location.protocol !== 'file:' ? start() : refresh();
+  if (bundled) accept({data:null});
+  const ready = preferSaved && !bundled ? start() : refresh();
   async function load(file, options) {
     if (current === undefined) await ready;
     if (current === false) throw new Error('Данные парка временно недоступны');
@@ -112,10 +122,10 @@
   };
 
   function refreshWhenVisible() {
-    if (!document.hidden && navigator.onLine && location.protocol !== 'file:' && current !== undefined) refresh();
+    if (!bundled && !document.hidden && navigator.onLine && current !== undefined) refresh();
   }
   document.addEventListener('visibilitychange', refreshWhenVisible);
   window.addEventListener('online', refreshWhenVisible);
   window.addEventListener('pageshow', event => { if (event.persisted) refreshWhenVisible(); });
-  setInterval(() => { if (current !== null) refreshWhenVisible(); }, 60000);
+  if (!bundled) setInterval(refreshWhenVisible, 60000);
 })();

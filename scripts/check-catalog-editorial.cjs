@@ -2,6 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const catalogue=require('../public/demo/catalogue.json');
 const root=process.argv[2]||'http://127.0.0.1:8170/demo/index.html';
 const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editorial');
 
@@ -30,7 +31,7 @@ const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editoria
       await page.emulateMedia({colorScheme:theme});
       await page.goto(root+'#animals');
       await page.reload();
-      await page.waitForFunction(()=>document.querySelectorAll('#animals .animalcard').length>6);
+      await page.waitForFunction(total=>document.getElementById('catalog-count').textContent==='В каталоге: '+total, catalogue.length);
       await page.locator('#animals .catalog-feature>img').evaluate(image=>image.decode());
       await page.evaluate(()=>document.fonts.ready);
       assert.equal(await page.locator('#animalSearch').isVisible(),false);
@@ -48,7 +49,8 @@ const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editoria
       assert.ok(await page.locator('#animalReset').isVisible());
       await validate('animals',width);
       await page.locator('#animalReset').click();
-      assert.equal(await page.locator('#animals .animalcard:visible').count(),116);
+      assert.equal(await page.locator('#catalog-count').textContent(),'В каталоге: '+catalogue.length);
+      assert((await page.locator('#animals .animalcard:visible').count())<catalogue.length);
     }
     assert.deepEqual(errors,[]);
     console.log('PASS catalogue/species: 8 widths × 2 themes, 44px controls, no overflow, real photos, search/reset and return; 32 screenshots');
