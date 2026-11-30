@@ -53,6 +53,110 @@ async function stop(child) {
   await exited;
 }
 
+async function checkNavigationRefresh(browser, base, publication) {
+  const context = await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.locationCalls = {start:0,stop:0};
+      navigator.geolocation.watchPosition = update => {
+        window.moveVisitor = ([longitude,latitude]) => update({coords:{longitude,latitude,accuracy:5}});
+        return ++window.locationCalls.start;
+      };
+      navigator.geolocation.clearWatch = () => window.locationCalls.stop++;
+    });
+    let snapshot = structuredClone(publication);
+    await page.route('**/guide-publication.json', route => route.fulfill({json:snapshot}));
+    await page.route('**/guide-landscape.js', route => route.fulfill({contentType:'application/javascript',body:''}));
+    await page.goto(base + '/demo/map.html#map/1/40.2');
+    const heading = name => page.locator('.place-info').getByRole('heading',{name,exact:true});
+    await heading(snapshot.places[0].name).waitFor();
+
+    const start = [250,1350], finish = [400,1350], moved = [400,1400], bend = [250,1400];
+    const [startGeo,finishGeo,movedGeo,bendGeo] = await page.evaluate(points => {
+      const alignment = window.parkGuideData.current.mapAlignment;
+      return points.map(pixel => {
+        const {lng,lat} = parkProjection.crs.pointToLatLng(parkProjection.toWorld(alignment,...pixel),16);
+        return [lng,lat];
+      });
+    }, [start,finish,moved,bend]);
+    const refresh = async (name, edit) => {
+      snapshot = structuredClone(snapshot);
+      snapshot.places[0].name = name;
+      edit(snapshot);
+      await page.evaluate(() => window.parkGuideData.refresh());
+      await heading(name).waitFor();
+    };
+    await refresh('Вольер у гостевой дорожки', data => {
+      data.places[0].geo = finishGeo;
+      data.places.push({zone:1,id:'start-place',name:'Начало прогулки',geo:startGeo,service:'Вход'});
+      data.mapAlignment.animalPositions = {};
+      data.mapAlignment.approaches = {};
+      data.visitorPaths.paths = [
+        {zone:1,id:'shortcut',status:'open',name:'Прямая дорожка',points:[start,finish]},
+        {zone:1,id:'detour',status:'open',name:'Обход',points:[start,bend,moved,finish]},
+      ];
+    });
+    const routeLine = page.locator('.leaflet-visitor-navigation-pane path[stroke="#215fce"]');
+    const dot = page.locator('.leaflet-visitor-navigation-pane path[fill="#2871e2"]');
+    const status = page.locator('.map-walk-status');
+    const distance = async () => {
+      const message = await status.innerText();
+      assert.match(message,/^Пешком \d+ м$/);
+      return Number(message.match(/\d+/)[0]);
+    };
+    const finishAction = page.getByRole('button',{name:'Завершить маршрут'});
+    await page.getByRole('button',{name:'Проложить маршрут'}).click();
+    await page.evaluate(geo => window.moveVisitor(geo),startGeo);
+    await finishAction.waitFor();
+    const firstDistance = await distance();
+    const firstLine = await routeLine.getAttribute('d');
+    const firstDot = await dot.getAttribute('d');
+
+    await refresh('Вольер с обновлённым описанием', data => {
+      data.animals[0].description = 'Новое описание.';
+      data.feedings.daily[0].start = '16:10';
+      data.visitorPaths.revision++;
+      data.visitorPaths.paths[0].name = 'Обновлённое название дорожки';
+    });
+    await finishAction.waitFor();
+    assert.equal(await distance(),firstDistance);
+    assert.equal(await routeLine.getAttribute('d'),firstLine);
+    assert.equal(await dot.getAttribute('d'),firstDot);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:1,stop:0});
+
+    await refresh('Вольер после закрытия дорожки', data => { data.visitorPaths.paths[0].status = 'closed'; });
+    const detourDistance = await distance();
+    assert(detourDistance > firstDistance);
+    assert.notEqual(await routeLine.getAttribute('d'),firstLine);
+    await refresh('Вольер после переноса', data => { data.places[0].geo = movedGeo; });
+    const movedDistance = await distance();
+    assert(movedDistance < detourDistance);
+    await page.evaluate(geo => window.moveVisitor(geo),bendGeo);
+    assert.notEqual(await dot.getAttribute('d'),firstDot);
+    assert(await distance() < movedDistance);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:1,stop:0});
+
+    await finishAction.click();
+    await page.getByRole('button',{name:/Откуда Моё местоположение/}).click();
+    const picker = page.locator('#map-search');
+    await picker.getByRole('searchbox').fill('Начало прогулки');
+    await picker.getByRole('button',{name:'Начало прогулки',exact:true}).click();
+    await finishAction.waitFor();
+    assert.equal(await distance(),movedDistance);
+    await refresh('Вольер после закрытия обхода', data => { data.visitorPaths.paths[1].status = 'closed'; });
+    await page.getByText('К месту назначения пока нет дорожки на карте.',{exact:true}).waitFor();
+    assert.equal(await routeLine.count(),0);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:1,stop:1});
+    assert.deepEqual(errors,[]);
+    console.log('Live map publication preserves the active GPS route and recalculates GPS and manual routes when walking data changes.');
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   assert(guideBinary, 'Pass the Rust guide executable as the first argument');
   const snapshot = {
@@ -237,6 +341,7 @@ async function stop(child) {
     assert.deepEqual(upstreamRequests,[]);
     assert.deepEqual(requestsWithApiKey,[]);
     console.log('ZooKeeper contract, WebView CORS, live refresh, HTTP failure, stalled response body and offline snapshot passed.');
+    await checkNavigationRefresh(browser,base,second);
 
     for (const [failedStatus, expectedError] of [[503, 'http-status'], [200, 'invalid-snapshot']]) {
       await stop(child);

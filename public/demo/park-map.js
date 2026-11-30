@@ -474,7 +474,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     updateStatus();
   }
 
-  let navigation, visitorLocation, navigationLayer;
+  let navigation, visitorLocation, navigationLayer, locationBounds;
   let transferFramed = '';
   const placeKey = point => point && point.zone + '/' + point.id;
   const planPoint = ([x,y]) => projection.crs.pointToLatLng(projection.toWorld(calibration,x,y),16);
@@ -571,54 +571,125 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     updateDirections();
   }
 
-  function walkingNetwork(place, origin, metresPerPixel) {
+  function walkingAccess(point) {
+    const key = placeKey(point);
+    const saved = calibration.approaches?.[key];
+    const target = saved ? L.latLng(saved) : position(point);
+    return target && {
+      point:rasterPoint(target), enclosure:saved ? undefined : boundaryData?.enclosures[key],
+      saved:Boolean(saved), shuttle:Boolean(point.approach),
+    };
+  }
+
+  function walkingPlan(place, origin, previous) {
+    if (!place || !calibration) return null;
     const shuttle = place.approach ? place : origin?.approach ? origin : null;
     const tail = shuttle && [shuttle.approach.join,
       ...[...shuttle.approach.via,shuttle.geo].map(geo => rasterPoint(terrainPosition(geo)))];
+    const finish = walkingAccess(place);
+    const start = origin && walkingAccess(origin);
+    const {centerX,centerY,scale,angle} = calibration;
+    // Only data consumed by routing can invalidate the current walk.
+    const key = JSON.stringify([centerX,centerY,scale,angle,
+      guestPathsForZone(guestData,place.zone).map(path => path.points),tail,start,finish]);
+    if (previous?.key === key) return previous;
+    const metresPerPixel = planPoint([0,0]).distanceTo(planPoint([1,0]));
     const edges = guestNetwork(guestData,place.zone,tail);
-    const access = point => {
-      const key = placeKey(point);
-      const saved = calibration.approaches?.[key];
-      const target = saved ? L.latLng(saved) : position(point);
-      if (!target) return null;
-      const join = guestApproach(edges,{point:rasterPoint(target), enclosure:boundaryData?.enclosures[key], saved},metresPerPixel);
-      return join && (!point.approach || join.distance * metresPerPixel <= 1) ? join : null;
+    const join = access => {
+      if (!access) return null;
+      const match = guestApproach(edges,access,metresPerPixel);
+      return match && (!access.shuttle || match.distance * metresPerPixel <= 1) ? match : null;
     };
-    return {edges, finish:access(place), start:origin && access(origin)};
+    return {key,edges,metresPerPixel,finish:join(finish),start:join(start)};
+  }
+
+  function walkingProblem({place,origin,plan}) {
+    if (!calibration) return 'Географическая карта ещё не загрузилась.';
+    if (place && !plan?.finish) return 'К месту назначения пока нет дорожки на карте.';
+    if (origin && !plan.start) return 'К начальной точке пока нет дорожки на карте.';
+    return '';
+  }
+
+  function showVisitorLocation(current) {
+    visitorLocation = current && locationBounds?.contains(current) ? current : null;
+  }
+
+  function updateWalk(request, checkOtherZone = false) {
+    const problem = walkingProblem(request);
+    if (problem) {
+      request.route = null;
+      request.arrived = false;
+      request.message = problem;
+      return false;
+    }
+    const {place,origin,fix} = request;
+    if (!origin && !fix) {
+      request.message = 'Определяем ваше местоположение…';
+      return false;
+    }
+    let {plan} = request;
+    const pixel = fix && rasterPoint(fix);
+    let walk = origin ? routeBetweenGuestPoints(plan.start,plan.finish,plan.metresPerPixel)
+      : guestDirections(plan.edges,pixel,plan.finish,plan.metresPerPixel);
+    if (checkOtherZone && walk.status === 'outside-network' && !request.destination) {
+      const exit = visitorPlaces.find(point => point.zone !== place.zone && point.id === parkExitIds[point.zone]);
+      const exitPlan = walkingPlan(exit,null);
+      const exitWalk = exitPlan?.finish && guestDirections(exitPlan.edges,pixel,exitPlan.finish,exitPlan.metresPerPixel);
+      if (exitWalk?.points) {
+        request.destination = place;
+        request.place = exit;
+        request.plan = plan = exitPlan;
+        walk = exitWalk;
+        navigate({zone:exit.zone,id:exit.id,kind:'all',service:''});
+      }
+    }
+    const focus = Boolean(walk.points && !request.route);
+    request.route = walk.points?.map(planPoint);
+    const distanceToExit = request.destination && fix && fix.distanceTo(planPoint(plan.finish.xy));
+    request.arrived = walk.status === 'nearby' && (!fix || !request.destination || distanceToExit <= 15);
+    request.message = !request.destination ? walkingMessage[walk.status](walk.metres)
+      : request.arrived ? 'Вы у выхода.'
+      : walk.points ? 'До выхода · ' + Math.max(walk.metres,Math.round(distanceToExit || 0)) + ' м'
+      : walkingMessage[walk.status](walk.metres);
+    return focus;
+  }
+
+  function currentPlace(point) {
+    return point && visitorPlaces.find(candidate => placeKey(candidate) === placeKey(point));
+  }
+
+  function refreshNavigation() {
+    const request = navigation;
+    if (!request) return;
+    const place = currentPlace(request.place);
+    const origin = currentPlace(request.origin);
+    const destination = currentPlace(request.destination);
+    if ((request.place && !place) || (request.origin && !origin) || (request.destination && !destination)) {
+      endNavigation();
+      return;
+    }
+    const plan = walkingPlan(place,origin,request.plan);
+    const planChanged = plan !== request.plan;
+    Object.assign(request,{place,origin,destination,plan});
+    showVisitorLocation(request.fix);
+    if (planChanged && (origin || request.watch != null)) updateWalk(request);
   }
 
   function findVisitor(place, origin = null, destination = null) {
     endNavigation();
-    const request = {place, origin, destination, message:'Определяем ваше местоположение…', watch:null};
+    const request = {place,origin,destination,plan:walkingPlan(place,origin),
+      message:'Определяем ваше местоположение…',watch:null,fix:null};
     navigation = request;
     const fail = message => {
       releaseLocation(request);
       request.message = message;
       updateDirections();
     };
-    if (!calibration) return fail('Географическая карта ещё не загрузилась.');
-    const metresPerPixel = planPoint([0,0]).distanceTo(planPoint([1,0]));
-    let network = place ? walkingNetwork(place,origin,metresPerPixel) : {};
-    if (place && !network.finish) return fail('К месту назначения пока нет дорожки на карте.');
-    const setWalk = (walk, current) => {
-      request.route = walk.points?.map(planPoint);
-      const distanceToExit = request.destination && current && current.distanceTo(planPoint(network.finish.xy));
-      request.arrived = walk.status === 'nearby' && (!current || !request.destination || distanceToExit <= 15);
-      request.message = !request.destination ? walkingMessage[walk.status](walk.metres)
-        : request.arrived ? 'Вы у выхода.'
-        : walk.points ? 'До выхода · ' + Math.max(walk.metres,Math.round(distanceToExit || 0)) + ' м'
-        : walkingMessage[walk.status](walk.metres);
-    };
-    if (origin) {
-      if (!network.start) return fail('К начальной точке пока нет дорожки на карте.');
-      const walk = routeBetweenGuestPoints(network.start,network.finish,metresPerPixel);
-      setWalk(walk);
-      updateDirections(Boolean(walk.points));
-      return;
-    }
+    const problem = walkingProblem(request);
+    if (problem) return fail(problem);
+    if (origin) return updateDirections(updateWalk(request));
     if (!window.isSecureContext) return fail('Для геолокации откройте сайт по HTTPS.');
     if (!navigator.geolocation) return fail('Геолокация недоступна в этом браузере.');
-    const mapArea = L.latLngBounds([[0,0],[width,0],[width,height],[0,height]].map(planPoint)).pad(0.35);
     try {
       request.watch = navigator.geolocation.watchPosition(({coords}) => {
         if (navigation !== request) return;
@@ -627,34 +698,19 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
           updateDirections();
           return;
         }
-        const current = L.latLng(coords.latitude,coords.longitude);
-        visitorLocation = mapArea.contains(current) ? current : null;
-        if (!place) {
+        request.fix = L.latLng(coords.latitude,coords.longitude);
+        showVisitorLocation(request.fix);
+        if (!request.place) {
           releaseLocation(request);
           request.message = visitorLocation ? '' : 'Вы за пределами карты парка.';
           updateDirections(Boolean(visitorLocation));
           return;
         }
-        const pixel = rasterPoint(current);
-        let walk = guestDirections(network.edges,pixel,network.finish,metresPerPixel);
-        if (walk.status === 'outside-network' && !request.destination) {
-          const exit = visitorPlaces.find(point => point.zone !== place.zone && point.id === parkExitIds[point.zone]);
-          const exitNetwork = exit && walkingNetwork(exit,null,metresPerPixel);
-          const exitWalk = exitNetwork?.finish && guestDirections(exitNetwork.edges,pixel,exitNetwork.finish,metresPerPixel);
-          if (exitWalk?.points) {
-            request.destination = place;
-            request.place = exit;
-            network = exitNetwork;
-            walk = exitWalk;
-            navigate({zone:exit.zone,id:exit.id,kind:'all',service:''});
-          }
-        }
-        const focus = Boolean(walk.points && !request.route);
-        setWalk(walk,current);
-        updateDirections(focus);
+        updateDirections(updateWalk(request,true));
       }, error => {
         if (navigation !== request) return;
         if (error.code === 1) {
+          request.fix = null;
           request.route = null;
           request.arrived = false;
           visitorLocation = null;
@@ -1277,15 +1333,18 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       const boundariesChanged = boundaries && boundaries.revision !== boundaryData?.revision;
       const pathsChanged = (paths?.revision ?? null) !== (guestData?.revision ?? null);
       if (!initial && !publicationChanged && !alignmentChanged && !boundariesChanged && !pathsChanged) return;
-      if (navigation) endNavigation();
       if (publicationChanged) {
         visitorPlaces = mapPlaces(source);
-        if (routeOrigin) routeOrigin = visitorPlaces.find(point => placeKey(point) === placeKey(routeOrigin)) || null;
+        routeOrigin = currentPlace(routeOrigin) || null;
       }
       guestData = paths;
-      if (initial || publicationChanged || alignmentChanged) calibration = next;
+      if (initial || publicationChanged || alignmentChanged) {
+        calibration = next;
+        locationBounds = next && L.latLngBounds([[0,0],[width,0],[width,height],[0,height]].map(planPoint)).pad(0.35);
+      }
       if (initial || publicationChanged || boundariesChanged) boundaryData = boundaries;
       geometryByZone.clear();
+      refreshNavigation();
       if (recovered && map) {
         hitChooser?.destroy();
         map.remove();
