@@ -46,7 +46,20 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Prepare Android SDK 36
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.0.0/aapt2" ]]; then
+            shopt -s nullglob
+            managers=("$sdk"/cmdline-tools/*/bin/sdkmanager)
+            if [[ ! -x "${managers[0]:-}" ]]; then
+              echo '::error::Android SDK 36 is missing and sdkmanager could not be found in the Android SDK directory.'
+              exit 1
+            fi
+            "${managers[0]}" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - run: npm run visitor:android
       - uses: actions/upload-artifact@v4
         with:
