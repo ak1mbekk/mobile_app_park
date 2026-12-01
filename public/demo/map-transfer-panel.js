@@ -36,8 +36,10 @@ export function createTransferPanel(host) {
   const distance = panel.querySelector('.map-route-distance');
   const kilometres = new Intl.NumberFormat('ru',{style:'unit',unit:'kilometer',maximumFractionDigits:1});
 
-  schedule.addEventListener('toggle', () => {
-    if (!schedule.open || departures.childElementCount) return;
+  let renderedDepartures;
+  function renderSchedule() {
+    if (!schedule.open || renderedDepartures === shuttleDepartures) return;
+    renderedDepartures = shuttleDepartures;
     departures.replaceChildren(...shuttleDepartures.map(({stop,times,zone}) => {
       const row = document.createElement('div');
       const name = document.createElement('dt');
@@ -58,7 +60,8 @@ export function createTransferPanel(host) {
       row.append(name,values);
       return row;
     }));
-  });
+  }
+  schedule.addEventListener('toggle',renderSchedule);
 
   function update(zone, mode, target) {
     const route = '#map/' + zone;
@@ -76,6 +79,7 @@ export function createTransferPanel(host) {
       else link.removeAttribute('aria-current');
     }
     for (const section of sections) section.hidden = section.dataset.transferInfo !== mode;
+    if (mode === 'bus') renderSchedule();
     if (mode === 'car') {
       const drive = parkTransfer(mode,zone);
       for (const [index, parking] of drive.places.entries()) {

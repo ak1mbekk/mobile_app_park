@@ -9,6 +9,7 @@
   const {cacheName, previousCacheName} = window.parkGuideAudio;
   const base = new URL('./', document.baseURI);
   const connection = navigator.connection;
+  const canSave = window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window;
   const labels = {
     saving: 'Сохраняем путеводитель…',
     offline: 'Нет интернета. Доступны сохранённые данные',
@@ -28,6 +29,8 @@
   let retry;
   let saved = false;
   let explicitSave = false;
+  let updateJob;
+  let updateRetry;
 
   function report(state) {
     indicator.dataset.state = state;
@@ -57,14 +60,19 @@
 
   function stopRequest() {
     currentRequest?.abort();
+    updateJob?.abort();
     clearTimeout(retry);
+    clearTimeout(updateRetry);
+  }
+
+  function selectedZone() {
+    const zoneFromRoute = /^#(?:audio|map)\/([12])(?:\/|$)/.exec(location.hash)?.[1];
+    const zoneFromFilter = document.querySelector('#audio-zone-filter [aria-pressed="true"]')?.dataset.zone;
+    return zoneFromRoute || zoneFromFilter || '1';
   }
 
   function queue() {
-    const zoneFromRoute = /^#(?:audio|map)\/([12])(?:\/|$)/.exec(location.hash)?.[1];
-    const zoneFromFilter = document.querySelector('#audio-zone-filter [aria-pressed="true"]')?.dataset.zone;
-    const zone = zoneFromRoute || zoneFromFilter || '1';
-    return window.parkGuideAudio.queue(zone).map(path => new URL(path, base).href);
+    return window.parkGuideAudio.queue(selectedZone()).map(path => new URL(path, base).href);
   }
 
   async function readSavedAudio(url) {
@@ -159,11 +167,38 @@
     }
   }
 
+  function updateRecordings() {
+    if (!navigator.onLine || weakConnection() || updateJob || document.hidden) return;
+    clearTimeout(updateRetry);
+    const controller = new AbortController();
+    updateJob = controller;
+    let downloadStarted = false;
+    let shouldRetry = false;
+    window.parkGuideAudioUpdates.refresh(selectedZone(),controller.signal,() => {
+      downloadStarted = true;
+      report('saving');
+    }).then(incomplete => {
+      shouldRetry = incomplete;
+      if (downloadStarted) report(navigator.onLine ? '' : 'offline');
+    }).catch(error => {
+      shouldRetry = true;
+      if (!navigator.onLine) report('offline');
+      else if (downloadStarted) report(weakConnection() || ['AbortError','TimeoutError'].includes(error?.name) ? 'weak' : '');
+    }).finally(() => {
+      updateJob = undefined;
+      if (shouldRetry && navigator.onLine) updateRetry = setTimeout(updateRecordings,retryDelay);
+    });
+  }
+
   function start({manual = false} = {}) {
     if (manual) explicitSave = true;
     clearTimeout(retry);
     if (!navigator.onLine) { report('offline'); return; }
-    if (saved) { report(''); return; }
+    if (saved || !canSave) {
+      if (!updateJob && !weakConnection()) report('');
+      updateRecordings();
+      return;
+    }
     if (currentJob || (document.hidden && !manual)) return;
     if (weakConnection()) {
       report('weak');
@@ -172,32 +207,32 @@
     }
     currentJob = saveForWalk().then(() => report(navigator.onLine ? '' : 'offline'), showFailure).finally(() => {
       currentJob = undefined;
+      updateRecordings();
       if (!saved && navigator.onLine) retry = setTimeout(start, retryDelay);
     });
   }
 
   window.addEventListener('offline', () => { stopRequest(); report('offline'); });
-  if (!window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) {
-    for (const {button} of controls) button.hidden = true;
-    window.addEventListener('online', () => report(''));
-    if (!navigator.onLine) report('offline');
-    return;
+  for (const {button} of controls) {
+    if (canSave) button.onclick = () => start({manual:true});
+    else button.hidden = true;
   }
 
-  for (const {button} of controls) button.onclick = () => start({manual:true});
   window.addEventListener('online', () => {
     if (currentJob) currentJob.then(() => start());
     else start();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
   connection?.addEventListener('change', () => {
-    if (weakConnection() && !saved) { stopRequest(); report('weak'); }
+    if (weakConnection() && ((!saved && canSave) || updateJob)) { stopRequest(); report('weak'); }
     start();
   });
   window.addEventListener('load', () => {
-    restoreSavedState().catch(() => {}).finally(() => start());
-    if (navigator.onLine) navigator.serviceWorker.getRegistration(base)
+    if (canSave) restoreSavedState().catch(() => {}).finally(() => start());
+    else start();
+    if (canSave && navigator.onLine) navigator.serviceWorker.getRegistration(base)
       .then(registration => registration?.update()).catch(() => {});
   }, {once:true});
+  if (window.parkGuideData.apiUrl('/api/v1/audio')) setInterval(start,60000);
   if (!navigator.onLine) report('offline');
 })();

@@ -2,6 +2,7 @@ import { loadMapData, loadMapTerrain, mapPlaces, terrainUrl } from './map-data.j
 import { contains, width, height } from './map-boundary-geometry.js';
 import { guestApproach, guestDirections, guestNetwork, guestPathsForZone, openGuestPathsForZone, routeBetweenGuestPoints } from './map-guest-geometry.js';
 import { parkExitIds, parkTransfer } from './park-transfer.js';
+import { watchTransport } from './guide-transport.js';
 import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
 
 (() => {
@@ -1449,6 +1450,14 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     show();
     if (!state.id && !state.service && state.kind !== 'all') setSearch(true);
   }
+  watchTransport(() => {
+    if (!dataReady) return;
+    visitorPlaces = mapPlaces(window.parkGuideData.current);
+    routeOrigin = currentPlace(routeOrigin) || null;
+    refreshNavigation();
+    transferFramed = '';
+    show();
+  });
   window.parkGuideData.ready.then(startMap);
   window.parkGuideData.subscribe(source => {
     if (!dataReady) startMap(source);

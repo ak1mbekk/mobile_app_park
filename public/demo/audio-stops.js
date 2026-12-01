@@ -60,7 +60,10 @@ globalThis.parkGuideAudio = {
     return 'assets/audio/' + stop.file + '.mp3' + revision;
   },
   queue(zone) {
+    return this.orderedStops(zone).map(stop => this.path(stop));
+  },
+  orderedStops(zone) {
     const keys = new Set([...(entranceOrder[zone] ?? entranceOrder[1]), ...entranceOrder[1], ...Object.keys(parkAudioStops)]);
-    return [...keys].map(key => this.path(parkAudioStops[key]));
+    return [...keys].map(key => parkAudioStops[key]);
   },
 };

@@ -16,6 +16,7 @@ use std::{
 use tokio::net::TcpListener;
 use tower_http::{cors::CorsLayer, services::ServeDir};
 
+mod content;
 mod data;
 mod publication;
 
@@ -33,6 +34,8 @@ const RELEASE_FILES: &[&str] = &[
     "guide-worker.js",
     "guide-config.js",
     "guide-data.js",
+    "guide-audio-updates.js",
+    "guide-transport.js",
     "guide-offline.js",
     "audio-guide.js",
     "audio-stops.js",
@@ -84,6 +87,7 @@ const RELEASE_FILES: &[&str] = &[
 struct Guide {
     demo_dir: PathBuf,
     publication: Option<publication::Source>,
+    content: Option<content::Directory>,
 }
 
 #[derive(Serialize)]
@@ -296,7 +300,12 @@ fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
         }))
         .route("/api/health", get(health))
         .route("/api/v1/guide", get(manifest))
-        .route("/demo/guide-publication.json", get(public_snapshot).layer(snapshot_cors));
+        .merge(Router::new()
+            .route("/demo/guide-publication.json", get(public_snapshot))
+            .route("/api/v1/transport", get(content::transport))
+            .route("/api/v1/audio", get(content::catalogue))
+            .route("/api/v1/audio/{file}", get(content::recording))
+            .layer(snapshot_cors));
 
     for (file, id) in RESOURCES {
         routes = routes.route(
@@ -347,6 +356,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
     check_release(&demo_dir).await?;
+    let content = content::Directory::from_env(&demo_dir)?;
     let publication = publication::Source::from_env(&demo_dir)?;
     if let Some(source) = publication.clone() {
         tokio::spawn(source.poll());
@@ -354,7 +364,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = TcpListener::bind(address).await?;
     println!("Park guide server listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router(Guide { demo_dir, publication }, webview_origins))
+    axum::serve(listener, router(Guide { demo_dir, publication, content }, webview_origins))
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

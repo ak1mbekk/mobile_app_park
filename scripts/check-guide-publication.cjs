@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { once } = require('node:events');
-const { mkdtemp, readFile, rm, unlink, writeFile } = require('node:fs/promises');
+const { mkdir, mkdtemp, readFile, rm, unlink, writeFile } = require('node:fs/promises');
 const { createServer } = require('node:http');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -51,6 +51,88 @@ async function stop(child) {
   const exited = once(child,'exit',{signal:AbortSignal.timeout(5000)});
   child.kill();
   await exited;
+}
+
+async function checkContentUpdates(browser, base, directory) {
+  const publish = (...args) => execFileSync(process.execPath,[join(__dirname,'publish-guide-content.mjs'),directory,...args]);
+  const transportUrl = base + '/api/v1/transport';
+  const audioUrl = base + '/api/v1/audio';
+  const asset = file => join(demo,'assets','audio',file + '.mp3');
+  publish('transport');
+  publish('audio','caracal',asset('caracal'));
+  const oldAudio = (await (await fetch(audioUrl)).json()).tracks[0];
+  const origin = {Origin:'https://localhost'};
+  for (const url of [transportUrl,audioUrl,audioUrl+'/'+oldAudio.sha256+'.mp3']) {
+    const response = await fetch(url,{headers:origin});
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('access-control-allow-origin'),origin.Origin);
+  }
+  assert.equal((await fetch(audioUrl+'/private.mp3')).status,404);
+
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    const map = await context.newPage();
+    await map.goto(base+'/demo/map.html#map/1/directions');
+    await map.getByText('Расписание автобуса',{exact:true}).click();
+    await map.locator('#shuttle-schedule time[datetime="16:45"]').waitFor();
+    await map.waitForFunction(origin => Boolean(localStorage.getItem('park-guide-transport:' + origin)),base);
+    const edited = await (await fetch(transportUrl)).json();
+    edited.departures.find(row => row.zone === 2).times = ['17:10'];
+    edited.stops[1].name = 'Остановка у лесной парковки';
+    edited.stops[1].geo = [26.021133,53.092960];
+    const draft = join(directory,'edited.json');
+    await writeFile(draft,JSON.stringify(edited));
+    publish('transport',draft);
+    await map.evaluate(() => window.dispatchEvent(new Event('online')));
+    await map.locator('#shuttle-schedule time[datetime="17:10"]').waitFor();
+    assert.equal(await map.locator('#shuttle-schedule time[datetime="16:45"]').count(),0);
+    await map.locator('.map-route-marker[data-marker="bus"]').getByText(edited.stops[1].name).click();
+    await map.getByRole('heading',{name:edited.stops[1].name,exact:true}).waitFor();
+
+    const page = await context.newPage();
+    await page.goto(base+'/demo/index.html#species/karakal');
+    const story = page.locator('#species-listen .guide-listen');
+    const player = page.locator('.guide-player');
+    const recordingReady = bytes => page.waitForFunction(size =>
+      window.parkGuideAudioUpdates?.recording('caracal')?.size === size, bytes);
+    await recordingReady(oldAudio.bytes);
+    await story.click();
+    await page.waitForFunction(() => document.querySelector('.guide-player audio').currentTime > .1);
+    const active = await player.locator('audio').evaluate(audio => audio.currentSrc);
+    assert(active.startsWith('blob:'));
+
+    publish('audio','caracal',asset('alpaca'));
+    const nextAudio = (await (await fetch(audioUrl)).json()).tracks[0];
+    assert.notEqual(nextAudio.sha256,oldAudio.sha256);
+    const replacement = '**/api/v1/audio/' + nextAudio.sha256 + '.mp3';
+    await context.route(replacement,route => route.abort('failed'));
+    await assert.rejects(page.evaluate(() => window.parkGuideAudioUpdates.refresh('1',new AbortController().signal,() => {})));
+    await recordingReady(oldAudio.bytes);
+    await context.unroute(replacement);
+    await context.route(replacement,route => route.fulfill({contentType:'audio/mpeg',body:Buffer.alloc(nextAudio.bytes)}));
+    assert.equal(await page.evaluate(() => window.parkGuideAudioUpdates.refresh('1',new AbortController().signal,() => {})),true);
+    await recordingReady(oldAudio.bytes);
+    await context.unroute(replacement);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await recordingReady(nextAudio.bytes);
+    assert.equal(await player.locator('audio').evaluate(audio => audio.currentSrc),active);
+    await player.getByRole('button',{name:'Закрыть плеер'}).click();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    await page.reload();
+    await recordingReady(nextAudio.bytes);
+    await story.click();
+    await page.waitForFunction(() => document.querySelector('.guide-player audio').currentTime > .1);
+    await map.bringToFront();
+    await map.goto(base+'/demo/map.html#map/1/directions');
+    await map.reload();
+    const timetable = map.locator('#shuttle-schedule');
+    await timetable.locator('summary').waitFor();
+    if (await timetable.getAttribute('open') === null) await timetable.locator('summary').click();
+    await map.locator('#shuttle-schedule time[datetime="17:10"]').waitFor();
+    console.log('Live transport and versioned audio passed, including CORS, interrupted and corrupt MP3, active playback and offline reload.');
+  } finally { await context.close(); }
 }
 
 async function checkNavigationRefresh(browser, base, publication) {
@@ -195,10 +277,13 @@ async function checkNavigationRefresh(browser, base, publication) {
   await new Promise(resolve => reservation.close(resolve));
   const base = 'http://127.0.0.1:' + port;
   const stateDir = await mkdtemp(join(tmpdir(),'park-guide-publication-'));
+  const content = join(stateDir,'content');
+  await mkdir(content);
   const savedPath = join(stateDir,'publication.json');
   const start = (directory = stateDir) => spawn(guideBinary,[],{windowsHide:true,stdio:['ignore','ignore','inherit'],env:{
     ...process.env, PARK_GUIDE_ADDR:'127.0.0.1:' + port, PARK_GUIDE_DEMO_DIR:demo,
     PARK_GUIDE_STATE_DIR:directory,
+    PARK_GUIDE_CONTENT_DIR:content,
     PARK_GUIDE_ZOOKEEPER_EXPORT_URL:upstreamUrl + '/visitor-publication',
     PARK_GUIDE_ZOOKEEPER_READ_KEY:testKey,
     PARK_GUIDE_WEBVIEW_ORIGINS:'https://localhost,capacitor://localhost',
@@ -345,6 +430,7 @@ async function checkNavigationRefresh(browser, base, publication) {
     assert.deepEqual(requestsWithApiKey,[]);
     console.log('ZooKeeper contract, WebView CORS, live refresh, HTTP failure, stalled response body and offline snapshot passed.');
     await checkNavigationRefresh(browser,base,second);
+    await checkContentUpdates(browser,base,content);
 
     for (const [failedStatus, expectedError] of [[503, 'http-status'], [200, 'invalid-snapshot']]) {
       await stop(child);

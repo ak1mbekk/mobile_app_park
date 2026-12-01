@@ -117,6 +117,7 @@
   }
   window.parkGuideData = {
     ready, load, refresh, subscribe,
+    apiUrl(path) { return bundled ? null : new URL(path, remote ? config.origin : location.origin); },
     get current() { return current; },
     get live() { return Boolean(current); },
   };

@@ -1,12 +1,12 @@
 // The road in the park plan (12 Nov 2025), matched to OSM ways
 // 1076075884, 852337476, 472401877, 413693338, 248990835 and 1076075895.
 // Coordinates are [longitude, latitude]. The second parking aisle is one-way.
-export const parkGuestParkings = [
+const defaultParkings = [
   // Guest lots 973529982 and 1076075896. The separate bus lot is 1076075897.
   {zone:1, id:'guest-parking', name:'Парковка «Казачны мір»', geo:[26.01080835,53.0947079], service:'Парковка', detail:'Гостевая парковка напротив кассы.'},
   {zone:2, id:'guest-parking', name:'Гостевая парковка «Лясныя таямніцы»', geo:[26.0213607,53.0932146], service:'Парковка'},
 ];
-const [kazachnyParking, forestParking] = parkGuestParkings.map(point => point.geo);
+const [kazachnyParking, forestParking] = defaultParkings.map(point => point.geo);
 const road = [
   kazachnyParking, [26.0108915,53.094786], [26.0110836,53.0948966], [26.0111388,53.0949412],
   [26.0113292,53.0945814], [26.0116089,53.0940527], [26.0117208,53.0938411],
@@ -32,7 +32,7 @@ function drivingRoute(line) {
 // The forest zone uses the same gate in both directions.
 export const parkExitIds = {1:'exit', 2:'entrance'};
 
-export const parkShuttleStops = [
+const defaultStops = [
   {
     zone:1, id:'park-shuttle-stop', name:'Остановка «Казачны мір»',
     geo:[26.0110836,53.0948966], service:'Остановка автобуса',
@@ -55,20 +55,35 @@ export const parkShuttleStops = [
   },
 ];
 
-const carRoutes = {
-  1:{...drivingRoute([...road,forestParking]), places:parkGuestParkings},
-  2:{...drivingRoute([forestParking,[26.022352,53.094303],aisleExit,...[...road].reverse()]), places:[...parkGuestParkings].reverse()},
-};
-const busOverview = {points:parkShuttleStops.map(stop => stop.geo), places:parkShuttleStops};
-
-export function parkTransfer(mode, zone) {
-  return mode === 'car' ? carRoutes[zone] : mode === 'bus' ? busOverview : null;
-}
-
 // Departure times transcribed from the park's shuttle timetable.
-export const shuttleDepartures = [
+const defaultDepartures = [
   {stop:'Спецавтобаза', times:['09:00','10:00','11:00','13:00','14:00','15:00','16:00']},
   {stop:'Остановка «Диприз»', times:['09:05','10:05','11:05','13:05','14:05','15:05','16:05']},
   {zone:1, stop:'Казачны мір', times:['09:15','10:15','11:15','13:15','14:15','15:15','16:15']},
   {zone:2, stop:'Лясныя таямніцы', times:['09:30','10:30','11:30','13:30','14:30','15:30','16:45']},
 ];
+
+export const bundledTransport = {
+  schema:1, revision:1, parkings:defaultParkings, stops:defaultStops, departures:defaultDepartures,
+  roads:{1:[...road,forestParking],2:[forestParking,[26.022352,53.094303],aisleExit,...[...road].reverse()]},
+};
+
+export let parkGuestParkings, parkShuttleStops, shuttleDepartures;
+let carRoutes, busOverview;
+
+export function setTransport({parkings,stops,roads,departures}) {
+  parkGuestParkings = parkings;
+  parkShuttleStops = stops;
+  shuttleDepartures = departures;
+  carRoutes = {
+    1:{...drivingRoute(roads[1]),places:parkings},
+    2:{...drivingRoute(roads[2]),places:[...parkings].reverse()},
+  };
+  busOverview = {points:stops.map(stop => stop.geo),places:stops};
+}
+
+setTransport(bundledTransport);
+
+export function parkTransfer(mode, zone) {
+  return mode === 'car' ? carRoutes[zone] : mode === 'bus' ? busOverview : null;
+}

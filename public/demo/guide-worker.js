@@ -1,10 +1,10 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide68';
+const cacheName = 'animal-park-map:zoo-guide69';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
-  'audio-stops.js','audio-guide.js','guide-theme.js','guide-config.js','guide-data.js','vendor/slide-tabs/tabs.js',
+  'audio-stops.js','audio-guide.js','guide-theme.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js','vendor/slide-tabs/tabs.js',
   'assets/species/alpaka.webp','assets/species/oslyi.webp','assets/species/burskaya-koza.webp',
   'assets/species/bactrian-camel.jpg','assets/species/lamancha-goat.jpg',
   'assets/species/evropeyskaya-lan.webp','assets/species/vatusi.webp','assets/lemur.webp','assets/tamarin.webp',

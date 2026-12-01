@@ -10,6 +10,7 @@
   const title = player.querySelector('strong');
   const playbackKey = 'park-guide-playback';
   let current;
+  let downloadedUrl;
   let trigger;
   let resumeAt;
   let playAfterSeek = false;
@@ -52,7 +53,11 @@
     current = stop;
     title.textContent = stop.title;
     player.hidden = false;
-    audio.src = window.parkGuideAudio.path(stop);
+    const blob = window.parkGuideAudioUpdates.recording(stop.file);
+    const previous = downloadedUrl;
+    downloadedUrl = blob ? URL.createObjectURL(blob) : undefined;
+    audio.src = downloadedUrl || window.parkGuideAudio.path(stop);
+    if (previous) URL.revokeObjectURL(previous);
   }
 
   function rememberPlayback() {
@@ -92,7 +97,7 @@
       audio.pause();
       return;
     }
-    if (current !== stop || audio.error) {
+    if (current !== stop || audio.error || audio.ended) {
       if (current !== stop) resumeAt = undefined;
       playAfterSeek = false;
       openRecording(stop);
@@ -111,6 +116,8 @@
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
+    if (downloadedUrl) URL.revokeObjectURL(downloadedUrl);
+    downloadedUrl = undefined;
     player.hidden = true;
     rememberPlayback();
     labelControls();
@@ -137,7 +144,7 @@
   for (const name of ['play', 'pause', 'ended']) audio.addEventListener(name, () => { labelControls(); clock(); });
   window.addEventListener('pagehide', rememberPlayback);
   window.addEventListener('pageshow', event => { if (event.persisted) restorePlayback(); });
-  restorePlayback();
+  window.parkGuideAudioUpdates.ready.then(() => { if (!current) restorePlayback(); });
 
   function keyForPlace(point) {
     return point.audioStory ?? point.species?.find(key => stories[key]);
