@@ -365,7 +365,7 @@ mod tests {
         let root = test_directory();
         let demo_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/demo");
         let source = test_source(&root, &demo_dir);
-        let guide = crate::Guide { demo_dir, publication: Some(source.clone()) };
+        let guide = crate::Guide { demo_dir, publication: Some(source.clone()), content: None };
         let publication = snapshot("Каракал");
         source.publish(publication.clone()).await;
 
