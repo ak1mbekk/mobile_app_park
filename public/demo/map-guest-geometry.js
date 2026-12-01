@@ -33,6 +33,10 @@ export function guestPathsForZone(data, zone) {
   return (data?.paths ?? []).filter(path => path.zone === zone && ['open', 'mapped'].includes(path.status));
 }
 
+export function openGuestPathsForZone(data, zone) {
+  return (data?.paths ?? []).filter(path => path.zone === zone && path.status === 'open');
+}
+
 export function guestNetwork(data, zone, approach) {
   const nodes = new Map(), edges = [];
   const vertex = xy => {
@@ -40,7 +44,7 @@ export function guestNetwork(data, zone, approach) {
     if (!nodes.has(key)) nodes.set(key, {xy, links:[]});
     return nodes.get(key);
   };
-  const paths = guestPathsForZone(data, zone);
+  const paths = openGuestPathsForZone(data, zone);
   if (approach && paths.some(path => path.points.some(point => distance(point,approach[0]) === 0))) {
     paths.push({points:approach});
   }

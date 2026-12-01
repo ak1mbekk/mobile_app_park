@@ -3,20 +3,29 @@ const {readFileSync} = require('node:fs');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const url = process.env.PARK_MAP_URL || 'http://127.0.0.1:8170/demo/map.html';
-const {paths} = JSON.parse(readFileSync(require.resolve('../public/demo/map-guest-paths.json'),'utf8'));
+const guestPaths = JSON.parse(readFileSync(require.resolve('../public/demo/map-guest-paths.json'),'utf8'));
+const {paths} = guestPaths;
+const unavailable = 'К месту назначения нет подтверждённой гостевой дорожки.';
+
+function confirmForestForTest(page) {
+  const confirmed = paths.map(path => path.zone === 2 && path.status === 'mapped' ? {...path,status:'open'} : path);
+  return page.route('**/map-guest-paths.json', route => route.fulfill({json:{...guestPaths,paths:confirmed}}));
+}
 
 async function graphChecks() {
-  const {guestNetwork,nearestGuestPoint,shortestGuestWalk,guestApproach,guestDirections} =
+  const {guestPathsForZone,guestNetwork,nearestGuestPoint,shortestGuestWalk,guestApproach,guestDirections} =
     await import('../public/demo/map-guest-geometry.js');
-  for (const zone of [1,2]) {
-    const edges = guestNetwork({paths},zone);
-    const start = nearestGuestPoint(edges,edges[0].a.xy);
-    for (const edge of edges) assert(shortestGuestWalk(start,nearestGuestPoint(edges,edge.b.xy)));
-  }
+  const north = guestNetwork(guestPaths,1);
+  const entrance = nearestGuestPoint(north,north[0].a.xy);
+  for (const edge of north) assert(shortestGuestWalk(entrance,nearestGuestPoint(north,edge.b.xy)));
+  assert(guestPathsForZone(guestPaths,2).some(path => path.status === 'mapped'));
+  assert.deepEqual(guestNetwork(guestPaths,2),[]);
   const edges = guestNetwork({paths:[
     {zone:1,status:'open',points:[[0,0],[10,0],[10,10]]},
-    {zone:1,status:'mapped',points:[[10,10],[20,10]]},
+    {zone:1,status:'open',points:[[10,10],[20,10]]},
+    {zone:1,status:'mapped',points:[[20,10],[40,0]]},
     {zone:1,status:'closed',points:[[0,0],[20,10]]},
+    {zone:1,status:'plan',points:[[10,0],[40,0]]},
     {zone:1,status:'open',points:[[40,0],[50,0]]},
     {zone:2,status:'open',points:[[20,10],[40,0]]}
   ]},1);
@@ -59,6 +68,7 @@ async function run(browser, {flat, zone, id, pixels, width}) {
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    if (zone === 2) await confirmForestForTest(page);
     await page.addInitScript(() => {
       const watchPosition = navigator.geolocation.watchPosition.bind(navigator.geolocation);
       navigator.geolocation.watchPosition = (success,fail,options) => {
@@ -162,9 +172,10 @@ async function offlineRoutes(browser) {
     await page.getByRole('button',{name:'Лясныя таямніцы'}).click();
     await page.evaluate(() => { location.hash = '#map/2/6'; });
     await page.getByRole('button',{name:'Проложить маршрут'}).click();
-    await page.waitForFunction(() => document.querySelector('.map-walk-status')?.textContent.startsWith('Пешком'));
+    await page.getByText(unavailable,{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Завершить маршрут'}).count(),0);
     assert.equal(await page.evaluate(() => navigator.onLine),false);
-    console.log('Offline guest routes passed in both zones');
+    console.log('Offline walking works on confirmed paths and excludes schematic forest paths.');
   } finally {
     await context.close();
   }
@@ -212,8 +223,12 @@ async function checkParkTransfer(browser, offline) {
       await page.waitForURL('**/map.html#map/'+zone+'/park-shuttle-stop');
       await page.getByRole('heading',{name,exact:true}).waitFor();
       await page.getByRole('button',{name:'Проложить маршрут'}).click();
-      await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
-      await page.waitForFunction(() => document.querySelector('.map-walk-status')?.textContent.startsWith('Пешком'));
+      if (zone === 1) {
+        await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
+        await page.getByText(/^Пешком \d+ м$/).waitFor();
+      } else {
+        await page.getByText(unavailable,{exact:true}).waitFor();
+      }
       await page.goBack();
       await page.locator('[data-transfer-info="bus"]').waitFor();
     }
@@ -280,22 +295,29 @@ async function checkWalkBetweenPlaces(browser, {zone, destination, origin, offli
     await picker.getByRole('heading',{name:'Откуда',exact:true}).waitFor();
     await picker.getByRole('searchbox').fill(origin);
     await picker.getByRole('button',{name:origin,exact:true}).click();
-    await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
-    assert.match(await page.locator('.map-walk-status').innerText(),/^Пешком \d+ м$/);
-    await page.locator('.map-route-marker[data-marker="start"]').waitFor();
-    await page.locator('.map-route-marker[data-marker="finish"]').waitFor();
+    if (zone === 1) {
+      await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
+      await page.getByText(/^Пешком \d+ м$/).waitFor();
+      await page.locator('.map-route-marker[data-marker="start"]').waitFor();
+      await page.locator('.map-route-marker[data-marker="finish"]').waitFor();
+    } else {
+      await page.getByText(unavailable,{exact:true}).waitFor();
+      assert.equal(await page.locator('.map-route-marker[data-marker="finish"]').count(),0);
+    }
     assert.equal(await page.evaluate(() => window.requestedLocation),false);
     assert.deepEqual(errors,[]);
-    console.log('Walk from named place',zone,origin,'without GPS',offline ? 'and offline' : '');
+    console.log('Manual walking route follows the path policy in zone',zone,offline ? 'offline' : 'online');
   } finally {
     await context.close();
   }
 }
 
 async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, animal, offline}) {
-  const context = await browser.newContext({viewport:{width:390,height:844},permissions:['geolocation']});
+  const context = await browser.newContext({viewport:{width:390,height:844},permissions:['geolocation'],
+    serviceWorkers:offline ? 'allow' : 'block'});
   try {
     const page = await context.newPage();
+    if (zone === 2) await confirmForestForTest(page);
     const destination = '#map/' + (3 - zone) + '/' + target;
     await page.goto(url+destination);
     const outsideExit = await coordinates(page,arrival);
@@ -344,8 +366,8 @@ async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, 
     await checkParkTransfer(browser,true);
     await checkWalkBetweenPlaces(browser,{zone:1,destination:'36',origin:'Альпака',offline:false});
     await checkWalkBetweenPlaces(browser,{zone:2,destination:'6',origin:'Голубой баран',offline:true});
-    await checkWalkToTransfer(browser,{zone:1,exit:'exit',from:[382.801,1100.838],arrival:[221.976,1386.684],target:'6',animal:'Альпака',offline:false});
-    await checkWalkToTransfer(browser,{zone:2,exit:'entrance',from:[1056,2178],arrival:[940.415,1746.495],target:'36',animal:'Капибара',offline:true});
+    await checkWalkToTransfer(browser,{zone:1,exit:'exit',from:[382.801,1100.838],arrival:[221.976,1386.684],target:'6',animal:'Альпака',offline:true});
+    await checkWalkToTransfer(browser,{zone:2,exit:'entrance',from:[1056,2178],arrival:[940.415,1746.495],target:'36',animal:'Капибара',offline:false});
   } finally {
     await browser.close();
   }

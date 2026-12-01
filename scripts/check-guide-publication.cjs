@@ -146,9 +146,12 @@ async function checkNavigationRefresh(browser, base, publication) {
     await picker.getByRole('button',{name:'Начало прогулки',exact:true}).click();
     await finishAction.waitFor();
     assert.equal(await distance(),movedDistance);
-    await refresh('Вольер после закрытия обхода', data => { data.visitorPaths.paths[1].status = 'closed'; });
-    await page.getByText('К месту назначения пока нет дорожки на карте.',{exact:true}).waitFor();
+    await refresh('Вольер у схематичной дорожки', data => { data.visitorPaths.paths[1].status = 'mapped'; });
+    await page.getByText('К месту назначения нет подтверждённой гостевой дорожки.',{exact:true}).waitFor();
     assert.equal(await routeLine.count(),0);
+    await refresh('Вольер у подтверждённой дорожки', data => { data.visitorPaths.paths[1].status = 'open'; });
+    await finishAction.waitFor();
+    assert.equal(await distance(),movedDistance);
     assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:1,stop:1});
     assert.deepEqual(errors,[]);
     console.log('Live map publication preserves the active GPS route and recalculates GPS and manual routes when walking data changes.');

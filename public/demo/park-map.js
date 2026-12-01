@@ -1,6 +1,6 @@
 import { loadMapData, loadMapTerrain, mapPlaces, terrainUrl } from './map-data.js';
 import { contains, width, height } from './map-boundary-geometry.js';
-import { guestApproach, guestDirections, guestNetwork, guestPathsForZone, routeBetweenGuestPoints } from './map-guest-geometry.js';
+import { guestApproach, guestDirections, guestNetwork, guestPathsForZone, openGuestPathsForZone, routeBetweenGuestPoints } from './map-guest-geometry.js';
 import { parkExitIds, parkTransfer } from './park-transfer.js';
 import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
 
@@ -484,6 +484,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
   };
 
   const walkingMessage = {
+    unavailable: () => 'К месту назначения нет подтверждённой гостевой дорожки.',
     'outside-network': () => 'Вы вне сети гостевых дорожек этой зоны.',
     disconnected: () => 'Между этими дорожками нет соединения.',
     nearby: () => 'Вы рядом с местом.',
@@ -591,7 +592,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     const {centerX,centerY,scale,angle} = calibration;
     // Only data consumed by routing can invalidate the current walk.
     const key = JSON.stringify([centerX,centerY,scale,angle,
-      guestPathsForZone(guestData,place.zone).map(path => path.points),tail,start,finish]);
+      openGuestPathsForZone(guestData,place.zone).map(path => path.points),tail,start,finish]);
     if (previous?.key === key) return previous;
     const metresPerPixel = planPoint([0,0]).distanceTo(planPoint([1,0]));
     const edges = guestNetwork(guestData,place.zone,tail);
@@ -603,10 +604,10 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     return {key,edges,metresPerPixel,finish:join(finish),start:join(start)};
   }
 
-  function walkingProblem({place,origin,plan}) {
+  function walkingProblem({origin,plan}) {
     if (!calibration) return 'Географическая карта ещё не загрузилась.';
-    if (place && !plan?.finish) return 'К месту назначения пока нет дорожки на карте.';
-    if (origin && !plan.start) return 'К начальной точке пока нет дорожки на карте.';
+    if (origin && !plan?.finish) return walkingMessage.unavailable();
+    if (origin && !plan.start) return 'К начальной точке нет подтверждённой гостевой дорожки.';
     return '';
   }
 
@@ -629,9 +630,10 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     }
     let {plan} = request;
     const pixel = fix && rasterPoint(fix);
-    let walk = origin ? routeBetweenGuestPoints(plan.start,plan.finish,plan.metresPerPixel)
-      : guestDirections(plan.edges,pixel,plan.finish,plan.metresPerPixel);
-    if (checkOtherZone && walk.status === 'outside-network' && !request.destination) {
+    let walk = {status:'unavailable'};
+    if (origin) walk = routeBetweenGuestPoints(plan.start,plan.finish,plan.metresPerPixel);
+    else if (plan.finish) walk = guestDirections(plan.edges,pixel,plan.finish,plan.metresPerPixel);
+    if (checkOtherZone && !request.destination && (!plan.finish || walk.status === 'outside-network')) {
       const exit = visitorPlaces.find(point => point.zone !== place.zone && point.id === parkExitIds[point.zone]);
       const exitPlan = walkingPlan(exit,null);
       const exitWalk = exitPlan?.finish && guestDirections(exitPlan.edges,pixel,exitPlan.finish,exitPlan.metresPerPixel);
@@ -645,7 +647,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     }
     const focus = Boolean(walk.points && !request.route);
     request.route = walk.points?.map(planPoint);
-    const distanceToExit = request.destination && fix && fix.distanceTo(planPoint(plan.finish.xy));
+    const distanceToExit = request.destination && fix && plan.finish && fix.distanceTo(planPoint(plan.finish.xy));
     request.arrived = walk.status === 'nearby' && (!fix || !request.destination || distanceToExit <= 15);
     request.message = !request.destination ? walkingMessage[walk.status](walk.metres)
       : request.arrived ? 'Вы у выхода.'
