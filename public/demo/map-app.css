@@ -5,7 +5,7 @@ body{background:#dce6d2;font:400 15px/1.45 var(--z-font)}
 button,input,select{font:inherit}button,a{touch-action:manipulation}button{color:inherit}[hidden]{display:none!important}
 ::selection{background:var(--coral);color:#fff}:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
 .sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.icon-library{position:absolute;width:0;height:0;overflow:hidden}
+.icon-library{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
 .p-icon,.app-nav svg,.mobile-mark svg,.guest-path-key svg,.map-query svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 /* The map is the app. Navigation floats as a compact pocket index. */
