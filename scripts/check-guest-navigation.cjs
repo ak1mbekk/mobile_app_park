@@ -115,7 +115,8 @@ async function run(browser, {flat, zone, id, pixels, width}) {
       const oldPosition = features.find(item=>item.properties.visitor).geometry.coordinates;
       const noisy = {...await coordinates(page,pixels[1]),accuracy:100};
       await page.evaluate(coords => moveTestVisitor(coords),noisy);
-      await page.getByText('Сигнал GPS неточный. Подождите на открытом месте.').waitFor();
+      await page.getByText('Сигнал GPS неточный.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Указать точку старта'}).waitFor();
       assert.deepEqual((await readNavigation()).find(item=>item.properties.visitor).geometry.coordinates,oldPosition);
       await page.evaluate(coords => moveTestVisitor(coords),await coordinates(page,pixels[1]));
       await page.waitForFunction(old => {
@@ -126,7 +127,7 @@ async function run(browser, {flat, zone, id, pixels, width}) {
     await page.getByRole('button',{name:'Завершить маршрут'}).click();
     await action.waitFor();
     await page.getByRole('button',{name:'Закрыть карточку места'}).click();
-    await page.getByRole('button',{name:'Моё местоположение'}).click();
+    await page.getByRole('button',{name:'Моё местоположение',exact:true}).click();
     if (flat) await page.locator('.leaflet-visitor-navigation-pane path[fill="#2871e2"]').waitFor();
     else await page.waitForFunction(() => navigationTestMap.getStyle().sources.navigation.data.features.length === 1);
     assert.deepEqual(errors,[]);
@@ -148,7 +149,11 @@ async function deniedLocation(browser) {
     });
     await page.goto(url+'#map/1/36');
     await page.getByRole('button',{name:'Проложить маршрут'}).click();
-    await page.getByText('Разрешите доступ к местоположению в настройках браузера.').waitFor();
+    await page.getByText('Нет доступа к местоположению.').waitFor();
+    await page.getByRole('button',{name:'Указать точку старта'}).click();
+    const picker = page.locator('#map-search');
+    await picker.getByRole('heading',{name:'Откуда',exact:true}).waitFor();
+    assert.equal(await picker.getByRole('button',{name:'Моё местоположение'}).count(),0);
     console.log('Permission denial passed');
   } finally {
     await page.close();

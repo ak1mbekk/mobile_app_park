@@ -23,7 +23,7 @@
 .feeding-cover {
   position:relative;
   isolation:isolate;
-  min-height:clamp(176px,53vw,292px);
+  min-height:clamp(150px,43vw,250px);
   display:flex;
   align-items:flex-end;
   background:var(--z-chrome);
@@ -99,8 +99,8 @@
   grid-template-columns:24px minmax(0,1fr) 24px;
   gap:12px;
   align-items:center;
-  margin-top:16px;
-  min-height:60px;
+  margin-bottom:14px;
+  min-height:52px;
   padding:8px 12px;
   border:1px solid var(--z-line);
   border-radius:12px;
@@ -110,7 +110,6 @@
 }
 
 .visit-date-copy { display:grid; gap:2px; }
-#feed .visit-date-copy span { color:var(--z-muted); font-size:12px; }
 #feed .visit-date-copy strong { font-size:16px; line-height:1.2; }
 #feed .visit-date > .p-icon { width:22px; height:22px; color:var(--z-muted); }
 
@@ -163,6 +162,7 @@
 #feeding-calendar-month::first-letter { text-transform:uppercase; }
 .feeding-calendar-week,
 .feeding-calendar-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
+.feeding-calendar-days { grid-template-rows:repeat(6,44px); }
 .feeding-calendar-week {
   color:var(--z-muted);
   font-size:12px;
@@ -171,6 +171,7 @@
 }
 
 #feed .feeding-calendar-days button {
+  position:relative;
   min-height:44px;
   padding:0;
   border:1px solid transparent;
@@ -180,13 +181,22 @@
   font:600 15px/1 var(--z-font);
   font-variant-numeric:tabular-nums;
 }
+#feed .feeding-calendar-days button[data-feeding-day]::after,
+#feed .feeding-calendar-footer [data-legend]::before {
+  content:""; display:block; width:6px; height:6px; border-radius:50%; background:var(--z-link);
+}
+#feed .feeding-calendar-days button[data-feeding-day]::after { position:absolute; bottom:5px; left:calc(50% - 3px); }
+#feed .feeding-calendar-days button[aria-pressed=true]::after { background:var(--z-on-lime); }
 
 #feed .feeding-calendar-days button[aria-current=date]:not([aria-pressed=true]) { border-color:var(--z-focus); }
 #feed .feeding-calendar-days button:not([aria-pressed=true]):not(:disabled):is(:hover,:focus-visible) { background:var(--z-cloud); }
 #feed .feeding-calendar-days button[aria-pressed=true] { background:var(--z-lime); color:var(--z-on-lime); }
 #feed .feeding-calendar button:disabled { opacity:.42; cursor:default; }
-.feeding-calendar-footer { border-top:1px solid var(--z-line); margin-top:8px; padding-top:8px; }
+.feeding-calendar-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--z-line); margin-top:8px; padding-top:8px; }
+#feed .feeding-calendar-footer p { display:flex; align-items:center; gap:8px; margin:0; color:var(--z-muted); font-size:13px; line-height:1.3; }
+#feed .feeding-calendar-footer [data-legend]::before { flex:none; }
 #feed .calendar-today {
+  flex:none;
   min-height:44px;
   padding:0 12px;
   border:0;
@@ -240,11 +250,13 @@
 
 #feed .feeding-choice:hover { background:var(--z-cloud); }
 .feeding-thumbnail {
+  display:none;
   overflow:hidden;
   aspect-ratio:4/3;
   border-radius:8px;
-  background:var(--z-cloud);
 }
+.feeding-thumbnail:has(img:not([hidden])) { display:block; }
+#feed .feeding-choice:not(:has(.feeding-thumbnail img:not([hidden]))) { grid-template-columns:44px minmax(0,1fr); }
 
 #feed img[hidden] { display:none; }
 
@@ -257,7 +269,7 @@
 
 #feed .feeding-choice :is(strong,small) { display:block; }
 #feed .feeding-choice strong { font-size:16px; line-height:1.18; overflow-wrap:anywhere; }
-#feed .feeding-choice small { margin-top:3px; font-size:12px; color:var(--z-muted); }
+#feed .feeding-choice small { margin-top:3px; font-size:13px; color:var(--z-muted); }
 #feed .feeding-slot small { white-space:nowrap; }
 
 #feed .p-footnote { margin-top:20px; }

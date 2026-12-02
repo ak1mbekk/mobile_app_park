@@ -4,15 +4,17 @@
     status: document.getElementById(button.getAttribute('aria-describedby')),
     icon: button.classList.contains('audio-save'),
   }));
+  const audioSave = controls.find(control => control.icon)?.button;
   const downloadLimit = 12000;
   const retryDelay = 20000;
   const {cacheName, previousCacheName} = window.parkGuideAudio;
   const base = new URL('./', document.baseURI);
   const connection = navigator.connection;
   const canSave = window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window;
+  const packaged = ['bundled','api'].includes(window.parkGuideConfig?.mode);
   const labels = {
     saving: 'Сохраняем путеводитель…',
-    offline: 'Нет интернета. Доступны сохранённые данные',
+    offline: 'Нет связи',
     weak: 'Слабая связь.',
   };
   const indicator = document.createElement('div');
@@ -35,19 +37,19 @@
   function report(state) {
     indicator.dataset.state = state;
     indicator.hidden = !labels[state];
-    message.textContent = labels[state] || '';
+    message.textContent = state === 'weak' && connection?.saveData ? 'Экономия трафика' : labels[state] || '';
+    audioSave?.setAttribute('aria-busy',String(state === 'saving'));
   }
 
   function markSaved() {
     saved = true;
     for (const {button, status, icon} of controls) {
       status.dataset.state = 'saved';
-      status.textContent = 'Путеводитель сохранён для прогулки.';
+      status.textContent = 'Карта и аудиогид сохранены.';
       if (icon) {
         button.dataset.state = 'saved';
         button.setAttribute('aria-disabled', 'true');
         button.setAttribute('aria-label', 'Сохранено для прогулки');
-        button.title = 'Сохранено для прогулки';
       } else {
         button.hidden = true;
       }
@@ -55,7 +57,8 @@
   }
 
   function weakConnection() {
-    return ['slow-2g', '2g'].includes(connection?.effectiveType);
+    return connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType) ||
+      (connection?.downlink > 0 && connection.downlink < 0.5);
   }
 
   function stopRequest() {
@@ -81,12 +84,18 @@
   }
 
   async function restoreSavedState() {
+    if (packaged) return markSaved();
     const registration = await navigator.serviceWorker.getRegistration(base);
-    if (!registration?.active) return;
     const pages = ['index.html','map.html'].map(file => caches.match(new URL(file, base)));
-    const recordings = queue().map(readSavedAudio);
-    const savedFiles = await Promise.all([...pages, ...recordings]);
-    if (savedFiles.every(Boolean)) markSaved();
+    const [savedPages, recordings] = await Promise.all([
+      Promise.all(pages), Promise.all(queue().map(readSavedAudio)),
+    ]);
+    const mapReady = Boolean(registration?.active && savedPages.every(Boolean));
+    const count = recordings.filter(Boolean).length;
+    if (mapReady && count === recordings.length) return markSaved();
+    const mapStatus = mapReady ? 'Карта сохранена' : 'Карта не сохранена';
+    const audioStatus = count ? `аудио ${count} из ${recordings.length}` : 'аудио не сохранено';
+    for (const {status} of controls) status.textContent = `${mapStatus} · ${audioStatus}`;
   }
 
   async function waitForShell() {
@@ -152,8 +161,9 @@
     markSaved();
   }
 
-  function showFailure(error) {
+  async function showFailure(error) {
     for (const {button} of controls) delete button.dataset.state;
+    await restoreSavedState().catch(() => {});
     if (!navigator.onLine) report('offline');
     else if (weakConnection() || ['AbortError','TimeoutError'].includes(error.name)) report('weak');
     else {
@@ -161,7 +171,7 @@
       if (explicitSave) {
         for (const {status} of controls) {
           status.dataset.state = 'error';
-          status.textContent = 'Не удалось сохранить путеводитель. Попробуйте ещё раз.';
+          status.textContent += ' Загрузка прервалась. Попробуйте ещё раз.';
         }
       }
     }
@@ -212,7 +222,11 @@
     });
   }
 
-  window.addEventListener('offline', () => { stopRequest(); report('offline'); });
+  window.addEventListener('offline', () => {
+    stopRequest();
+    report('offline');
+    if (canSave && !saved) restoreSavedState().catch(() => {});
+  });
   for (const {button} of controls) {
     if (canSave) button.onclick = () => start({manual:true});
     else button.hidden = true;
@@ -228,7 +242,7 @@
     start();
   });
   window.addEventListener('load', () => {
-    if (canSave) restoreSavedState().catch(() => {}).finally(() => start());
+    if (canSave || packaged) restoreSavedState().catch(() => {}).finally(() => start());
     else start();
     if (canSave && navigator.onLine) navigator.serviceWorker.getRegistration(base)
       .then(registration => registration?.update()).catch(() => {});

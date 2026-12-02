@@ -30,24 +30,27 @@ async function testResume(browser) {
   try {
     await context.addInitScript(fetchRecorder);
     await context.addInitScript(() => {
+      Object.defineProperty(navigator,'connection',{value:undefined});
       window.addEventListener('load', () => { window.holdRecording = 'llama'; });
     });
     const page = await context.newPage();
     await page.goto(audioPage + '/2/7');
     await page.waitForFunction(() => window.audioRequests.includes('llama'), null, waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests), ['watusi','alpaca','llama']);
-    assert(await page.locator('.guide-sync-status[data-state="saving"]').isVisible());
+    assert(await page.locator('#save-guide[aria-busy="true"]').isVisible());
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
-    await page.getByText('Нет интернета. Доступны сохранённые данные',{exact:true}).waitFor(waiting);
+    await page.getByText('Нет связи',{exact:true}).waitFor(waiting);
+    await page.locator('#offline-guide-status').filter({hasText:'Карта сохранена · аудио 2 из 8'}).waitFor(waiting);
     await page.locator('.guide-listen:visible').click();
-    await page.getByText('Подключитесь к интернету',{exact:true}).waitFor(waiting);
+    await page.getByText('Запись не сохранена. Доступен текст рассказа.',{exact:true}).waitFor(waiting);
     await page.getByRole('button',{name:'Закрыть плеер'}).click();
 
     await page.evaluate(() => { window.holdRecording = ''; });
     await context.setOffline(false);
     await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','caracal']);
+      ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal']);
     assert(!await page.locator('.guide-sync-status').isVisible());
 
     await context.setOffline(true);
@@ -78,7 +81,7 @@ async function testWeakConnection(browser) {
     });
     await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','caracal']);
+      ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal']);
 
     await page.reload();
     await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);

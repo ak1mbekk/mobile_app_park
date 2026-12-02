@@ -23,6 +23,7 @@
     for (const action of document.querySelectorAll('.guide-listen')) {
       const sameStory = action.dataset.story === current?.file;
       const isPlaying = playing && sameStory;
+      action.toggleAttribute('data-playing',isPlaying);
       const label = isPlaying ? 'Пауза' : sameStory && canResume ? 'Продолжить' : 'Слушать';
       action.querySelector('span').textContent = isPlaying ? 'Пауза' : 'Слушать';
       action.querySelector('use').setAttribute('href', isPlaying ? '#audio-pause-icon' : '#audio-play-icon');
@@ -45,7 +46,7 @@
     if (!current) return;
     status.textContent = navigator.onLine
       ? 'Запись не загрузилась. Можно повторить или открыть текст.'
-      : 'Подключитесь к интернету';
+      : 'Запись не сохранена. Доступен текст рассказа.';
     labelControls();
   }
 
@@ -178,21 +179,21 @@
       labelControls();
       return;
     }
-    const panel = document.createElement('div');
+    const panel = document.createElement(storyHref ? 'li' : 'div');
     panel.className = 'guide-stop-card guide-directory-stop';
+    panel.classList.toggle('guide-stop-with-map',Boolean(mapHref));
     const name = document.createElement(storyHref ? 'a' : 'strong');
     name.className = 'guide-story-title';
     name.textContent = stop.title;
     if (storyHref) name.href = storyHref;
-    panel.append(name);
     if (mapHref) {
       if (stop.photos?.length) {
         const photos = document.createElement('div');
         photos.className = 'guide-story-photos';
-        for (const [src, alt, position] of stop.photos) {
+        for (const [src, , position] of stop.photos) {
           const img = document.createElement('img');
           img.src = src;
-          img.alt = alt;
+          img.alt = '';
           img.loading = 'lazy';
           img.decoding = 'async';
           if (position) img.style.objectPosition = position;
@@ -200,18 +201,21 @@
         }
         panel.append(photos);
       }
+      if (storyHref) panel.append(name);
       const mapLink = document.createElement('a');
       mapLink.className = 'guide-story-map';
       mapLink.href = mapHref;
       mapLink.addEventListener('click', rememberPlayback);
       mapLink.setAttribute('aria-label', stop.title + ' на карте');
-      mapLink.append(icon('atlas-map'), 'На карте');
+      mapLink.append(icon('atlas-map'));
+      if (!storyHref) mapLink.append('На карте');
       const actions = document.createElement('div');
       actions.className = 'guide-story-actions';
-      actions.append(listenButton, mapLink);
+      if (storyHref) actions.append(mapLink, listenButton);
+      else actions.append(listenButton, mapLink);
       panel.append(actions);
     } else {
-      panel.append(listenButton);
+      panel.append(name, listenButton);
     }
     if (!storyHref) panel.append(storyTranscript(stop.text));
     card.append(panel);
@@ -238,7 +242,9 @@
   if (!directory) return;
   const {zones} = window.parkGuide;
   let stops = [];
+  let directoryState = 'loading';
   function syncDirectory(source) {
+    directoryState = source === false ? 'unavailable' : 'ready';
     stops = source === false ? [] : window.parkGuide.places.filter(point => !point.detail && stories[keyForPlace(point)]);
     if (document.getElementById('audio').classList.contains('current')) renderDirectory();
   }
@@ -251,6 +257,11 @@
   const back = document.getElementById('audio-back');
   const heading = document.getElementById('audio-title');
   let activeZone = '';
+  directory.addEventListener('click', event => {
+    const link = event.target.closest('a.guide-story-title');
+    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    history.replaceState({...history.state,audioReturn:{href:link.hash,scrollTop:window.scrollY}},'');
+  });
 
   function normalize(text) {
     return text.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/[^а-яa-z0-9]+/g, ' ');
@@ -290,13 +301,15 @@
 
   function renderDirectory() {
     const path = location.hash.slice('#audio'.length);
+    const returnTo = !path && directory.classList.contains('guide-single') && history.state?.audioReturn;
     const selected = path && stops.find(point => path === '/' + stopPath(point) ||
       (point.legacyId && path === '/' + point.zone + '/' + point.legacyId));
     const query = normalize(search.value).split(' ').filter(Boolean);
     heading.textContent = selected ? stories[keyForPlace(selected)].title : 'Аудиогид';
     back.dataset.guideBack = path ? 'audio' : 'park';
     document.getElementById('audio-controls').hidden = Boolean(selected);
-    document.getElementById('audio-missing').hidden = !path || Boolean(selected);
+    const missing = Boolean(path && !selected && directoryState === 'ready');
+    document.getElementById('audio-missing').hidden = !missing;
     directory.classList.toggle('guide-single', Boolean(selected));
     clear.hidden = !search.value;
     for (const button of zoneFilter.children) button.setAttribute('aria-pressed', String(button.dataset.zone === activeZone));
@@ -310,7 +323,7 @@
       group.dataset.zone = zone;
       const heading = document.createElement('h2');
       heading.textContent = info.name;
-      const cards = document.createElement('div');
+      const cards = document.createElement(selected ? 'div' : 'ul');
       cards.className = 'guide-cards';
       group.append(heading, cards);
       for (const point of zoneStops) {
@@ -323,8 +336,20 @@
       }
       directory.append(group);
     }
-    document.getElementById('audio-empty').hidden = directory.childElementCount > 0;
+    const empty = document.getElementById('audio-empty');
+    empty.hidden = missing || directory.childElementCount > 0;
+    empty.textContent = directoryState === 'loading' ? 'Загружаем рассказы…' :
+      directoryState === 'unavailable' ? 'Рассказы временно недоступны.' :
+        query.length ? 'Ничего не нашли.' : 'Записей пока нет.';
     labelControls();
+    if (returnTo) {
+      requestAnimationFrame(() => {
+        if (location.hash !== '#audio') return;
+        const link = [...directory.querySelectorAll('a.guide-story-title')].find(item => item.hash === returnTo.href);
+        window.scrollTo(0,returnTo.scrollTop);
+        link?.focus({preventScroll:true});
+      });
+    }
   }
 
   document.addEventListener('conceptscreen', event => {

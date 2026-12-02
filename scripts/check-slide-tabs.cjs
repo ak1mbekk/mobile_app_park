@@ -10,7 +10,8 @@ async function activeTab(page, name) {
   await page.waitForFunction(() => {
     const selected = document.querySelector('.slide-tabs > [aria-current="page"]');
     const cursor = document.querySelector('.slide-tabs-cursor');
-    return cursor && selected && Math.abs(cursor.getBoundingClientRect().left - selected.getBoundingClientRect().left) < 1;
+    return !document.documentElement.hasAttribute('data-tab-crossing') && cursor && selected &&
+      Math.abs(cursor.getBoundingClientRect().left - selected.getBoundingClientRect().left) < 1;
   });
 }
 
@@ -46,9 +47,14 @@ async function checkSlide(page, name, destination, reduced = false) {
   await page.waitForURL(destination);
   await activeTab(page,name);
   if (!reduced) {
-    await page.waitForFunction(() => sessionStorage.getItem('checked-screen-motion') !== null);
-    const points = JSON.parse(await page.evaluate(() => sessionStorage.getItem('checked-screen-motion')));
-    assert(points.length > 1 && Math.abs(points[0]) > Math.abs(points.at(-1)), 'The screen must move across rendered frames');
+    if (name === 'Карта') {
+      assert.equal(await page.locator('#map .map-mount').evaluate(el=>getComputedStyle(el).transform),'none');
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('checked-screen-motion')),null);
+    } else {
+      await page.waitForFunction(() => sessionStorage.getItem('checked-screen-motion') !== null);
+      const points = JSON.parse(await page.evaluate(() => sessionStorage.getItem('checked-screen-motion')));
+      assert(points.length > 1 && Math.abs(points[0]) > Math.abs(points.at(-1)), 'The screen must move across rendered frames');
+    }
     if (crossesDocuments) {
       await page.waitForFunction(() => sessionStorage.getItem('checked-tab-motion') !== null);
     }
@@ -97,7 +103,9 @@ async function checkFirstScreen(browser) {
               if (x) frames.push(x);
               if (frames.length >= 2 && Math.abs(frames[0] - x) > 1) {
                 const key = indicator ? 'checked-tab-motion' : 'checked-screen-motion';
-                sessionStorage.setItem(key,indicator ? 'sliding' : JSON.stringify(frames));
+                const current = event.target.parentElement.querySelector('[aria-current="page"]');
+                const colorMatches = !indicator || getComputedStyle(current).color === getComputedStyle(event.target.parentElement).color;
+                sessionStorage.setItem(key,indicator ? (colorMatches ? 'sliding' : 'early highlight') : JSON.stringify(frames));
               } else if (x) requestAnimationFrame(sample);
             }
             sample();

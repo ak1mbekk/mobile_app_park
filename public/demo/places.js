@@ -113,6 +113,7 @@
     {zone:2,id:'cafe-23',name:'Кафе (павлин)',geo:[26.028002,53.091333]},
     {zone:2,id:'cafe-24',name:'Кафе (кабанчик)',geo:[26.023469,53.092165]}
   ].map(point=>({...point,service:'Кафе',badge:'☕'}));
+  const diningDestinations=cafes.filter(point=>['cafe-14','cafe-21'].includes(point.id));
   // The gate follows the fence across the path. Offsets and footprints are in survey pixels.
   function surveyGate({zone,id,raster:[x,y],gateAxis:[dx,dy]}) {
     function part(from,to,depth,base,height) {
@@ -327,6 +328,7 @@
   const noFacilities=[];
   window.parkGuide={
     serviceGlyphs,locationLabel,zones,markerFace,speciesPortrait,bindMarkerHitChooser,legacyCafeIds,surveyBuildings,
+    diningDestinations,
     get places(){return window.parkGuideData?.current?.places ?? localPlaces;},
     get geoFacilities(){return window.parkGuideData?.live ? noFacilities : geoFacilities;}
   };

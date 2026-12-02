@@ -81,6 +81,7 @@ const RELEASE_FILES: &[&str] = &[
     "assets/audio/lamancha-boer.mp3",
     "assets/audio/caracal.mp3",
     "assets/audio/watusi.mp3",
+    "assets/audio/raccoon.mp3",
 ];
 
 #[derive(Clone)]

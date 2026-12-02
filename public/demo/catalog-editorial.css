@@ -25,23 +25,14 @@
 #animals .catalog-classes { margin:8px 0 0;gap:5px;border:0; }
 #animals .catalog-classes button { flex:1 1 auto;min-width:var(--z-touch-size);min-height:var(--z-touch-size);padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:13px;background:transparent; }
 #animals .catalog-classes button[aria-pressed="true"] { color:var(--zk-cta-text);background:var(--zk-cta);border-color:var(--zk-cta);font-weight:600; }
-#animals .animalgrid { --catalog-columns:2;--catalog-card-ratio:1.15;grid-template-columns:repeat(var(--catalog-columns),minmax(0,1fr));gap:14px 12px;margin-top:18px;overflow-anchor:none; }
+#animals .animalgrid { --catalog-columns:2;--catalog-card-ratio:.96;grid-template-columns:repeat(var(--catalog-columns),minmax(0,1fr));gap:14px 12px;margin-top:18px;overflow-anchor:none; }
 #animals .catalog-group-heading { margin:10px 0 0;font-size:18px;letter-spacing:-.02em; }
 #animals .catalog-group-heading:first-child { margin-top:0; }
-#animals .animalcard { min-width:0;min-height:44px;position:relative;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;box-shadow:none;transition:background-color 160ms,border-color 160ms; }
-#animals .animalcard>img { display:block;width:100%;aspect-ratio:1.5;height:auto;object-fit:cover;border:0;border-radius:0;background:var(--inset); }
-#animals .catalog-card-copy { display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 12px 13px;min-width:0;flex:1; }
-#animals .animalcard .catalog-card-copy b { order:0;font:600 16px/1.23 var(--zk-font);letter-spacing:-.02em;margin:0;overflow-wrap:normal;hyphens:auto; }
-#animals .animalcard .catalog-card-copy small { order:1;font:400 12px/1.35 var(--zk-font);color:var(--muted);margin:0; }
-#animals .catalog-card-note { order:2;font-size:12px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
-#animals .catalog-card-latin { order:2;font-size:11px;line-height:1.4;color:var(--muted);font-style:italic;overflow-wrap:anywhere; }
-#animals .catalog-card-more { display:none; }
-#animals .animalcard.catalog-feature { grid-column:1/-1;display:block;aspect-ratio:1.35;border:0;border-radius:15px; }
-#animals .catalog-feature>img { width:100%;height:100%;aspect-ratio:auto;object-position:center; }
-#animals .catalog-feature .catalog-card-copy { position:absolute;inset:auto 0 0;padding:46px 60px 20px 20px;gap:5px;background:linear-gradient(transparent, rgb(0 0 0 / .78)); }
-#animals .catalog-feature .catalog-card-copy b { font-size:23px;color:#fff; }
-#animals .catalog-feature .catalog-card-copy small { font-size:14px;color:#fff; }
-#animals .catalog-feature .catalog-card-more { display:grid;place-items:center;position:absolute;right:16px;bottom:22px;width:34px;height:34px;border-radius:50%;font-size:24px;line-height:1;background:rgb(var(--zk-cream));color:rgb(var(--zk-ink)); }
+#animals .animalcard { display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:44px;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:none;text-align:left;transition:background-color 160ms,border-color 160ms; }
+#animals .animalcard>img { display:block;flex:1 1 0;min-height:0;width:100%;height:0;object-fit:cover;border:0;border-radius:0;background:var(--inset); }
+#animals .catalog-card-copy { display:grid;gap:4px;padding:9px 10px 11px;min-width:0; }
+#animals .animalcard .catalog-card-copy b { font:600 16px/1.2 var(--zk-font);color:var(--ink);margin:0;overflow-wrap:anywhere;hyphens:auto; }
+#animals .animalcard .catalog-card-copy small { font:400 13px/1.25 var(--zk-font);color:var(--muted);margin:0; }
 #animals .empty { padding:28px 0;margin:0;font-size:15px; }
 #animals #animalReset { min-height:44px;min-width:44px;padding:10px 14px;margin-top:12px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:var(--surface); }
 #animals .animalcard:focus-visible { outline:3px solid var(--green);outline-offset:3px; }
@@ -72,17 +63,10 @@
   #animals #catalog-title { font-size:21px; }
   #animals .catalog-classes { gap:4px; }
   #animals .catalog-classes button { padding-inline:8px;font-size:12px; }
-  #animals .catalog-card-copy { padding:10px; }
-  #animals .catalog-feature .catalog-card-copy { padding:38px 55px 16px 16px; }
-  #animals .catalog-feature .catalog-card-copy b { font-size:21px; }
 }
 @media (min-width:700px) {
   #animals .catalog,#species .species-editorial { padding-top:calc(24px + env(safe-area-inset-top,0px)); }
   #animals .animalgrid { --catalog-columns:3;gap:20px; }
-  #animals .animalcard.catalog-feature { grid-column:span 2;min-height:260px;aspect-ratio:auto; }
-  #animals .catalog-feature>img { position:absolute;inset:0; }
-  #animals .catalog-feature .catalog-card-copy { padding:60px 70px 24px 24px; }
-  #animals .catalog-feature .catalog-card-copy b { font-size:30px; }
   #animals .catalog-classes { gap:8px; }
   #animals .catalog-classes button { flex:0 1 auto;padding-inline:18px;font-size:14px; }
   #animals .search { max-width:600px; }

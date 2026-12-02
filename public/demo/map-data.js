@@ -38,10 +38,20 @@ async function readBundledAlignment(cache) {
 
 export function mapPlaces(snapshot) {
   const guide = window.parkGuide;
-  const places = snapshot ? snapshot.places : [...guide.places, ...guide.geoFacilities];
+  const places = snapshot ? snapshot.places.map(place => {
+    if (place.geo) return place;
+    const destination = guide.diningDestinations.find(candidate =>
+      candidate.zone === place.zone && (candidate.id === place.id || candidate.id === place.legacyId));
+    return destination ? {...place, geo:destination.geo} : place;
+  }) : [...guide.places, ...guide.geoFacilities];
+  // Keep the visitor guide's dining links usable if a publication omits their destinations.
+  const missingDiningDestinations = snapshot ? guide.diningDestinations.filter(destination =>
+    !places.some(place => place.zone === destination.zone &&
+      (place.id === destination.id || place.legacyId === destination.id))) : [];
   const transferPlaces = [...parkGuestParkings, ...parkShuttleStops];
   return [...places.filter(place => !place.name.startsWith('Вольер №') &&
-    !transferPlaces.some(point => point.zone === place.zone && point.id === place.id)), ...transferPlaces];
+    !transferPlaces.some(point => point.zone === place.zone && point.id === place.id)),
+    ...missingDiningDestinations, ...transferPlaces];
 }
 
 export async function loadMapData(snapshot, {preferSaved = false} = {}) {

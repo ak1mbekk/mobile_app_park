@@ -49,6 +49,8 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':9}},
     {id:'navigation-route',type:'line',source:'navigation',filter:['==',['geometry-type'],'LineString'],
       layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#215fce','line-width':5}},
+    {id:'selected-place',type:'circle',source:'points',filter:['==',['get','chosen'],true],
+      paint:{'circle-radius':18,'circle-color':'#fff9e6','circle-stroke-width':3,'circle-stroke-color':'#285f46'}},
     {id:'locations', type: 'symbol', source: 'points', layout: {
       'symbol-sort-key': ['case', ['get','chosen'], -100, ['get','rank']],
       'icon-image': ['get','icon'], 'icon-size': ['case',['get','chosen'],1.16,0.82], 'icon-padding': 2,
@@ -58,7 +60,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
         ['case',['get','chosen'],['get','name'],''],
         17, ['case',['any',['get','chosen'],['<=',['get','rank'],1]],['get','name'],''],
         18.25, ['get','name']
-      ], 'text-font': ['Arial'], 'text-size': ['step',['zoom'],11,18.25,12], 'text-max-width': 12,
+      ], 'text-font': ['Arial'], 'text-size': ['case',['get','chosen'],14,12], 'text-max-width': 12,
       'text-anchor': 'top', 'text-offset': [0,1.4], 'text-optional': true
     }, paint: { 'text-color': '#243e2e', 'text-halo-color': '#fff9e6', 'text-halo-width': 1.7 } },
     {id:'navigation-points',type:'circle',source:'navigation',filter:['==',['geometry-type'],'Point'],
@@ -279,7 +281,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       const xy = [ll.lng,ll.lat];
       const chosen = item.id === selected;
       const props = {id:item.id, name:item.name, chosen, gate:item.symbol === 'gate',
-        rank:walk?.landmarkIds.includes(item.id) ? -5 : item.symbol ? 0 : item.service ? 2 : 1};
+        rank:item.symbol === 'gate' ? -8 : walk?.landmarkIds.includes(item.id) ? -5 : item.symbol ? 0 : item.service ? 2 : 1};
       if (chosen) {
         target = xy;
         preferredBearing = item.gateBearing;
@@ -305,12 +307,14 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     if (map.getLayoutProperty('locations','icon-allow-overlap') !== category)
       map.setLayoutProperty('locations','icon-allow-overlap',category);
     const key = [zone,selected,payload.filter,payload.walk?.id,payload.overview].join('/');
-    const frame = () => {
+    const frame = (animate = false) => {
       const padding = payload.cameraPadding();
-      if (target) map.jumpTo({
-        center:target, zoom:buildings.some(b=>b.properties.chosen) ? 19 : 18.15,
-        pitch:44, bearing:preferredBearing ?? map.getBearing(), padding
-      });
+      if (target) {
+        const view = {center:target, zoom:buildings.some(b=>b.properties.chosen) ? 19 : 18.15,
+          pitch:44, bearing:preferredBearing ?? map.getBearing(), padding};
+        if (animate) map.easeTo({...view,duration:190});
+        else map.jumpTo(view);
+      }
       else if (category && !bounds.isEmpty()) {
         map.setPadding({top:0,bottom:0,left:0,right:0});
         map.jumpTo({pitch:0,bearing:0});
@@ -340,9 +344,11 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     };
     frameCurrent = target || category ? frame : null;
     if (cameraKey !== key) {
+      const animate = selected && cameraKey?.split('/')[0] === String(zone) &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches;
       cameraKey = key;
       map.resize();
-      if (!payload.overview) frame();
+      if (!payload.overview) frame(animate);
     }
   }
   let navigationState;
@@ -386,7 +392,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     drawNavigation();
   }
   function keepMarkerVisible(point, padding) {
-    if (!ready || stopped) return;
+    if (!ready || stopped || map.isMoving()) return;
     const center = [point.lng, point.lat];
     const {x, y} = map.project(center);
     const margin = 22;
@@ -399,8 +405,16 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     applyPalette();
     if (latest) update(latest);
     drawNavigation();
-    // Prepare the visitor layers while the base geometry is still loading.
-    map.once('idle', showSurface);
+    const reveal = () => {
+      map.off('render', firstVisibleFrame);
+      map.off('idle', reveal);
+      showSurface();
+    };
+    const firstVisibleFrame = () => {
+      if (map.queryRenderedFeatures({layers:['guest-path-open','locations','meadows','roads']}).length) reveal();
+    };
+    map.on('render', firstVisibleFrame);
+    map.once('idle', reveal);
   });
   map.on('click', event => {
     if (!ready) return;

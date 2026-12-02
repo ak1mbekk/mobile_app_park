@@ -6,9 +6,9 @@
     show();
   });
   let lastView;
-  const featured = [...document.querySelectorAll('.z-cover, .z-gallery a')].map(link => {
+  const featured = [...document.querySelectorAll('.z-gallery a')].map(link => {
     const image = link.querySelector('img');
-    const title = link.querySelector('h2,strong');
+    const title = link.querySelector('strong');
     return {link, image, title, href:link.getAttribute('href'), src:image.getAttribute('src'),
       name:title.textContent, slug:link.hash === '#animal' ? 'kapibara' : link.hash.slice('#species/'.length)};
   });
@@ -71,10 +71,17 @@
   };
   window.conceptStart = show;
   document.addEventListener('click', event => {
-    const link = event.target.closest('[data-go]');
-    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('[data-go], a[href^="#"]');
+    if (!link) return;
+    const route = link.dataset.go || link.hash.slice(1);
+    if (!link.dataset.go) {
+      const screen = document.getElementById(route.split('/')[0]);
+      if (link.target || !screen?.matches('main > .screen') || link.hash === location.hash) return;
+    }
     event.preventDefault();
-    window.conceptGo(link.dataset.go);
+    window.conceptGo(route);
   });
   window.addEventListener('hashchange', show);
   window.addEventListener('pageshow', syncMapLinks);

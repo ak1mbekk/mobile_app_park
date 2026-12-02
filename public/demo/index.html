@@ -34,10 +34,9 @@
 <div class="z-home">
 <h1 class="z-sr">Парк животных</h1>
 <form class="z-search" id="home-search" role="search" action="#animals"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-search"/></svg><input type="search" name="q" aria-label="Поиск животных" placeholder="Найти животное" autocomplete="off" enterkeyhint="search"><button type="submit" aria-label="Искать"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-arrow"/></svg></button></form>
-<a class="z-cover" href="#species/karakal"><img src="assets/caracal.webp" width="804" height="643" alt="" fetchpriority="high"><div><h2>Каракал</h2><span>О животном <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-arrow"/></svg></span></div></a>
+<a class="z-map-primary" href="map.html#map/1" data-map-zone><svg aria-hidden="true"><use href="#atlas-map"/></svg>Карта парка<svg class="guide-row-arrow" aria-hidden="true"><use href="#z-arrow"/></svg></a>
 <div class="z-plan">
 <nav class="z-actions" aria-label="Посещение парка">
-  <a href="map.html#map/1"><svg aria-hidden="true"><use href="#atlas-map"/></svg>Карта парка</a>
   <a href="#feed"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-clock"/></svg>Кормления</a>
   <a href="#audio"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>Аудиогид</a>
   <a class="z-ticket" href="https://animal-park.by/tickets/stranicza-biletov.html?clear_date=1"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-ticket"/></svg>Купить билеты</a>
@@ -45,7 +44,7 @@
 <nav class="z-visit" aria-label="Информация для посетителей"><a href="#tours"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-tour"/></svg><span>Экскурсии</span><svg class="guide-row-arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#z-arrow"/></svg></a><a href="map.html#map/1/directions" data-map-zone><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-pin"/></svg><span>Как добраться</span><svg class="guide-row-arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#z-arrow"/></svg></a><a href="#visitor"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-info"/></svg><span>Для посетителей</span><svg class="guide-row-arrow" aria-hidden="true" viewBox="0 0 24 24"><use href="#z-arrow"/></svg></a></nav>
 </div>
 <section class="z-residents"><header><h2>Наши животные</h2></header><nav class="z-groups" aria-label="Группы животных"><a href="#animals/Млекопитающие"><i><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-mammal"/></svg></i>Млекопитающие</a><a href="#animals/Птицы"><i><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-bird"/></svg></i>Птицы</a><a href="#animals"><i><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-all"/></svg></i>Все</a></nav>
-<div class="z-gallery"><a href="#species/filin"><img src="assets/species/filin.webp" alt="" loading="lazy" decoding="async"><strong>Филин</strong></a><a href="#species/lama"><img src="assets/species/lama.webp" alt="" loading="lazy" decoding="async"><strong>Лама</strong></a><a href="#animal"><img src="assets/capybara.webp" alt="" loading="lazy" decoding="async"><strong>Капибара</strong></a><a href="#species/enot-poloskun"><img src="assets/raccoon.webp" alt="" loading="lazy" decoding="async"><strong>Енот-полоскун</strong></a></div></section>
+<div class="z-gallery"><a href="#species/karakal"><img src="assets/caracal.webp" alt="" loading="lazy" decoding="async"><strong>Каракал</strong></a><a href="#species/lama"><img src="assets/species/lama.webp" alt="" loading="lazy" decoding="async"><strong>Лама</strong></a><a href="#animal"><img src="assets/capybara.webp" alt="" loading="lazy" decoding="async"><strong>Капибара</strong></a><a href="#species/enot-poloskun"><img src="assets/raccoon.webp" alt="" loading="lazy" decoding="async"><strong>Енот-полоскун</strong></a></div></section>
 <address class="z-locality">Деревня Глинище · Барановичский район</address></div></section>
 <section class="screen visitor-screen" id="audio" aria-labelledby="audio-title">
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -59,7 +58,7 @@
     <header class="audio-heading">
       <button class="p-back" id="audio-back" type="button" data-guide-back="park" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
       <h1 class="p-title" id="audio-title">Аудиогид</h1>
-      <button type="button" class="audio-save" id="save-guide" aria-label="Сохранить для прогулки" title="Сохранить для прогулки" aria-describedby="offline-guide-status">
+      <button type="button" class="audio-save" id="save-guide" aria-label="Скачать для прогулки" aria-describedby="offline-guide-status">
         <svg class="audio-icon audio-download-icon" aria-hidden="true"><use href="#audio-download-icon"/></svg>
         <svg class="audio-icon audio-saved-icon" aria-hidden="true"><use href="#audio-saved-icon"/></svg>
       </button>
@@ -142,6 +141,11 @@
       <button class="p-back" type="button" data-guide-back="park" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
       <h1 class="p-title" id="p-feed-title">Кормления</h1>
     </header>
+    <button type="button" id="visit-date" class="visit-date" aria-haspopup="dialog" aria-controls="feeding-calendar-dialog" aria-label="Выбрать день кормлений">
+      <svg class="p-icon" aria-hidden="true"><use href="#feeding-calendar"/></svg>
+      <span class="visit-date-copy"><strong id="visit-date-value"></strong></span>
+      <svg class="p-icon visit-date-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+    </button>
     <article id="feeding-feature" class="feeding-feature" aria-labelledby="feeding-feature-title" hidden>
       <div class="feeding-cover">
         <div class="feeding-cover-photo" aria-hidden="true"></div>
@@ -154,19 +158,14 @@
         <p id="feeding-feature-place"></p>
         <div id="feeding-actions" class="feeding-actions" hidden>
           <button type="button" data-go="map" class="p-primary"><svg class="p-icon" aria-hidden="true"><use href="#atlas-map"/></svg>На карте</button>
-          <button type="button" id="add-reminder"><svg class="p-icon" aria-hidden="true"><use href="#feeding-calendar"/></svg>В календарь</button>
+          <button type="button" id="add-reminder"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5l-2 3Zm5 3a2 2 0 0 0 4 0"/></svg>Напомнить</button>
           <small id="calendar-hint" role="status"></small>
         </div>
       </div>
     </article>
-    <button type="button" id="visit-date" class="visit-date" aria-haspopup="dialog" aria-controls="feeding-calendar-dialog">
-      <svg class="p-icon" aria-hidden="true"><use href="#feeding-calendar"/></svg>
-      <span class="visit-date-copy"><span>Дата посещения</span><strong id="visit-date-value"></strong></span>
-      <svg class="p-icon visit-date-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
-    </button>
     <dialog id="feeding-calendar-dialog" class="feeding-calendar" aria-labelledby="feeding-calendar-title">
       <header class="feeding-calendar-header">
-        <h2 id="feeding-calendar-title">Дата посещения</h2>
+        <h2 id="feeding-calendar-title">Дни кормлений</h2>
         <button type="button" class="calendar-icon calendar-close" aria-label="Закрыть календарь"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       </header>
       <div class="feeding-calendar-month">
@@ -176,7 +175,10 @@
       </div>
       <div class="feeding-calendar-week" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
       <div class="feeding-calendar-days" role="group" aria-label="Дни месяца"></div>
-      <footer class="feeding-calendar-footer"><button type="button" class="calendar-today">Сегодня</button></footer>
+      <footer class="feeding-calendar-footer">
+        <p id="feeding-calendar-note" role="status"></p>
+        <button type="button" class="calendar-today">Сегодня</button>
+      </footer>
     </dialog>
     <div role="status" id="schedule-status"></div>
     <button id="retry-schedule" class="p-link" type="button" hidden>Повторить загрузку</button>
@@ -185,7 +187,7 @@
       <div class="feeding-list" id="feeding-list"></div>
     </section>
     <div class="p-footnote">
-      <p><span id="schedule-edition"></span> Изменения на дату поездки уточняйте в парке.</p>
+      <p id="schedule-edition"></p>
       <a href="https://animal-park.by/dopolnitelnyie-uslugi/pokazatelnoe-kormlenie.html" target="_blank" rel="noopener noreferrer" class="p-link">Расписание на сайте парка <svg viewBox="0 0 24 24" class="p-icon" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
     </div>
     <svg class="profile-icons" width="0" height="0" aria-hidden="true"><symbol id="feeding-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></symbol></svg>
@@ -194,28 +196,14 @@
     <svg class="profile-icons" aria-hidden="true" width="0" height="0">
       <symbol id="profile-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.25"/><path d="M5 20v-1.5a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4V20Z"/></symbol>
       <symbol id="profile-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Zm3 5h6m-6 4h6m-6 4h3"/></symbol>
-      <symbol id="profile-exit" viewBox="0 0 24 24"><path d="M12 5H5v14h7m-1-7h9m-3-3 3 3-3 3"/></symbol>
       <symbol id="profile-lock" viewBox="0 0 24 24"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 1 1 6 0v3m-3 4v2"/></symbol>
     </svg>
 <section id="profile" class="screen visitor-screen" aria-labelledby="profile-title">
   <div class="p-content profile-content">
     <header class="profile-heading">
       <h1 id="profile-title" class="p-title">Профиль</h1>
-      <p class="profile-status"><strong>Гостевой режим</strong><span>Вход в аккаунт пока недоступен.</span></p>
     </header>
     <div class="profile-menu">
-      <ul class="profile-list" aria-label="Доступно после входа">
-        <li><div class="profile-row" aria-disabled="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-ticket"/></svg>
-          <span>Билеты</span>
-          <svg class="profile-lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-lock"/></svg>
-        </div></li>
-        <li><div class="profile-row" aria-disabled="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-receipt"/></svg>
-          <span>История покупок</span>
-          <svg class="profile-lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-lock"/></svg>
-        </div></li>
-      </ul>
       <ul class="profile-list" aria-label="Информация о парке">
         <li><a class="profile-row" href="#tours">
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-tour"/></svg>
@@ -224,51 +212,75 @@
         </a></li>
         <li><a class="profile-row" href="#visitor">
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-info"/></svg>
-          <span>О сервисе<small>Правила, контакты и офлайн-доступ</small></span>
+          <span>О сервисе</span>
           <svg class="guide-row-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#z-arrow"/></svg>
         </a></li>
       </ul>
-      <div class="profile-row profile-logout" aria-disabled="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-exit"/></svg>
-        <span>Выйти</span>
-      </div>
+      <section class="profile-account" aria-labelledby="profile-account-title">
+        <h2 id="profile-account-title">Личный кабинет</h2>
+        <ul class="profile-list">
+          <li><a class="profile-row" href="#sign-in">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-person"/></svg>
+            <span>Вход<small>Пока недоступен</small></span>
+            <svg class="guide-row-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#z-arrow"/></svg>
+          </a></li>
+          <li><div class="profile-row" aria-disabled="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-ticket"/></svg>
+            <span>Билеты</span>
+            <svg class="profile-lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-lock"/></svg>
+          </div></li>
+          <li><div class="profile-row" aria-disabled="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-receipt"/></svg>
+            <span>История покупок</span>
+            <svg class="profile-lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-lock"/></svg>
+          </div></li>
+        </ul>
+      </section>
     </div>
+  </div>
+</section>
+<section id="sign-in" class="screen visitor-screen" aria-labelledby="sign-in-title">
+  <div class="p-content profile-content">
+    <header class="sign-in-heading">
+      <button class="p-back" type="button" data-guide-back="profile" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
+      <h1 id="sign-in-title" class="p-title">Вход</h1>
+    </header>
+    <p id="sign-in-status">Вход пока недоступен. Путеводитель открыт в гостевом режиме.</p>
+    <button class="sign-in-action" type="button" disabled aria-describedby="sign-in-status">Войти</button>
   </div>
 </section>
 <section id="visitor" class="screen visitor-screen" aria-labelledby="visit-title"><div class="p-content visitor-info">
   <header class="visit-intro">
     <button class="p-back" type="button" data-guide-back="park" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
-    <h1 class="p-title" id="visit-title">Главное перед прогулкой</h1>
+    <h1 class="p-title" id="visit-title">Перед прогулкой</h1>
   </header>
-  <details open><summary>Правила прогулки</summary><div>
+  <section class="visit-offline" aria-labelledby="visit-offline-title">
+    <h2 id="visit-offline-title">Без интернета</h2>
+    <button type="button" class="p-link" id="save-visit-guide" aria-describedby="visit-offline-status">Сохранить для прогулки</button>
+    <p id="visit-offline-status" role="status"></p>
+  </section>
+  <details><summary>Где перекусить и отдохнуть</summary><div>
+    <a class="visit-food-point" href="map.html#map/1/cafe-14"><span><strong>Кафе в центре</strong><small>Казачны мір</small></span><svg class="guide-row-arrow" aria-hidden="true"><use href="#z-arrow"/></svg></a>
+    <a class="visit-food-point" href="map.html#map/2/cafe-21"><span><strong>Фудтрак</strong><small>Лясныя таямніцы</small></span><svg class="guide-row-arrow" aria-hidden="true"><use href="#z-arrow"/></svg></a>
+    <a class="p-link" href="map.html#map/1/service/rest">Места отдыха на карте →</a>
+    <a href="tel:+375447137525">Обед для группы · +375 44 713 75 25</a>
+    <a href="https://animal-park.by/dopolnitelnyie-uslugi/pitanie/" target="_blank" rel="noopener noreferrer">Кафе и фотографии ↗</a>
+  </div></details>
+  <details><summary>Правила прогулки</summary><div>
     <ul>
-      <li>Оставайтесь на дорожках. Доступные проходы отмечены на карте пунктиром.</li>
+      <li>Ходите по гостевым дорожкам.</li>
       <li>Кормите животных только кормом из автоматов парка.</li>
       <li>Не просовывайте руки в вольеры.</li>
       <li>Дети младше 14 лет посещают парк со взрослым.</li>
       <li>Домашних питомцев оставьте дома.</li>
     </ul>
-    <a class="p-link" data-map-zone href="map.html#map/1/service/feed">Показать автоматы с кормом на карте</a>
     <a href="https://animal-park.by/o-nas/pravila.html" target="_blank" rel="noopener noreferrer">Полные правила обеих зон ↗</a>
   </div></details>
-  <section class="visit-offline" aria-labelledby="visit-offline-title">
-    <h2 id="visit-offline-title">Карта и аудиогид без связи</h2>
-    <button type="button" class="p-link" id="save-visit-guide" aria-describedby="visit-offline-status">Сохранить для прогулки</button>
-    <p id="visit-offline-status" role="status"></p>
-  </section>
   <details><summary>Как связаться с парком</summary><div>
     <p>Деревня Глинище, Малаховецкий с/с 31, Барановичский район.</p>
     <a href="tel:+375293031717">Колл-центр · +375 29 303 17 17</a>
     <a href="mailto:support@animal-park.by">support@animal-park.by</a>
     <a href="https://animal-park.by/kontaktyi.html" target="_blank" rel="noopener noreferrer">Все контакты ↗</a>
-  </div></details>
-  <details><summary>Где перекусить и отдохнуть</summary><div>
-    <p>В первой зоне есть кафе у пирса, во второй — фудтрак. Откройте карту и выберите место, где хотите перекусить.</p>
-    <a class="p-link" href="map.html#map/1/service/rest">Места отдыха на карте →</a>
-    <a class="p-link" href="map.html#map/1/cafe-13">Кафе у пирса на карте →</a>
-    <a class="p-link" href="map.html#map/2/cafe-21">Фудтрак в «Лясныя таямніцы» →</a>
-    <a href="tel:+375447137525">Обед для группы · +375 44 713 75 25</a>
-    <a href="https://animal-park.by/dopolnitelnyie-uslugi/pitanie/" target="_blank" rel="noopener noreferrer">Кафе и фотографии ↗</a>
   </div></details>
   <details><summary>Помочь парку</summary><div>
     <p>Условия программы опеки над животными публикует парк.</p>
@@ -308,7 +320,7 @@
     const dock = document.querySelector('.z-dock');
     const tabs = [...dock.querySelectorAll('a')];
     const tabByScreen = {species:'animals', animal:'animals', audio:'park',
-      tours:'profile', feed:'profile', visitor:'profile'};
+      tours:'profile', feed:'park', visitor:'profile', 'sign-in':'profile'};
     window.showGuideScreen = route => {
       const active = screens.find(screen => screen.id === route) || screens[0];
       for (const screen of screens) screen.classList.toggle('current',screen === active);

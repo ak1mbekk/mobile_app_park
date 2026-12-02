@@ -54,7 +54,7 @@
     }
   });
   document.addEventListener('animationend', event => {
-    if (event.animationName === 'guide-tab-enter') clearEntry();
+    if (event.animationName === 'guide-tab-enter' || event.animationName === 'guide-tab-cross-cursor') clearEntry();
   });
   window.addEventListener('pageshow', event => { if (event.persisted) clearEntry(); });
 })();

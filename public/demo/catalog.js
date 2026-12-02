@@ -14,6 +14,7 @@
   ]);
   const normalize = text => text.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();
   const bySlug = new Map();
+  const zonesBySpecies = new Map();
   const list = window.createParkCatalogWindow(grid, makeCard);
   let catalogRequest;
   let catalogueLoaded = false;
@@ -155,10 +156,10 @@
     const summary = typeof description === 'string' ? description.split(/(?<=[.!?])\s/)[0] : '';
     const route = slug === 'kapibara' && !window.parkGuideData.live ? 'animal' : 'species/' + slug;
     const text = normalize([label,name,summary,category,group,scientific].join(' '));
-    return {animal, group, label, route, summary, text};
+    return {animal, group, route, text};
   }
 
-  function makeCard({fallbackCard, animal, label, route, summary}, highlightFeature) {
+  function makeCard({fallbackCard, animal, route}, highlightFeature) {
     if (fallbackCard) return fallbackCard;
     const button = document.createElement('button');
     button.type='button';button.className='animalcard';
@@ -171,17 +172,15 @@
       button.append(photo);
     }
     const copy=document.createElement('span');copy.className='catalog-card-copy';
-    const group=document.createElement('small'), name=document.createElement('b');
+    const name=document.createElement('b');
     name.textContent=animal.name;
-    group.textContent=label;
-    copy.append(group,name);
-    if(summary){
-      const note=document.createElement('span');note.className='catalog-card-note';
-      note.textContent=summary;copy.append(note);
-    }else if(animal.scientific){
-      const latin=document.createElement('span');latin.className='catalog-card-latin';latin.textContent=animal.scientific;copy.append(latin);
+    copy.append(name);
+    const zones = zonesBySpecies.get(animal.slug);
+    if (zones?.size) {
+      const location = document.createElement('small');
+      location.textContent = zones.size > 1 ? 'Обе зоны' : [...zones][0];
+      copy.append(location);
     }
-    const more=document.createElement('span');more.className='catalog-card-more';more.setAttribute('aria-hidden','true');more.textContent='→';copy.append(more);
     button.append(copy);
     return button;
   }
@@ -200,6 +199,15 @@
   filter();
   function applyCatalogue(data) {
     bySlug.clear();
+    zonesBySpecies.clear();
+    const guide = window.parkGuide;
+    for (const place of guide.places) {
+      if (!place.geo && !place.plan && !Number.isFinite(place.x)) continue;
+      for (const slug of place.species || []) {
+        if (!zonesBySpecies.has(slug)) zonesBySpecies.set(slug,new Set());
+        zonesBySpecies.get(slug).add(guide.zones[place.zone].name);
+      }
+    }
     for (const entry of data) bySlug.set(entry.slug, entry);
     const rest = [...bySlug.values()].filter(entry => !featuredSlugs.includes(entry.slug))
       .sort((a,b) => a.name.localeCompare(b.name,'ru'));
