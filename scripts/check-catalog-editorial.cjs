@@ -28,14 +28,27 @@ const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editoria
   try{
     for(const theme of ['light','dark'])for(const width of [320,360,375,390,430,768,1024,1440]){
       await page.setViewportSize({width,height:width>=768?960:844});
-      await page.emulateMedia({colorScheme:theme});
       await page.goto(root+'#animals');
+      await page.evaluate(value=>localStorage.setItem('park-guide-theme',value),theme);
       await page.reload();
+      assert.equal(await page.locator('html').evaluate(root=>root.classList.contains('dark')),theme==='dark');
       await page.waitForFunction(total=>document.getElementById('catalog-count').textContent==='В каталоге: '+total, catalogue.length);
-      await page.locator('#animals .catalog-feature>img').evaluate(image=>image.decode());
+      await page.locator('#catalog-list [data-go="species/evropeyskaya-lan"] img').evaluate(image=>image.decode());
       await page.evaluate(()=>document.fonts.ready);
       assert.equal(await page.locator('#animalSearch').isVisible(),false);
       await validate('animals',width);
+      const cardGeometry=await page.locator('#catalog-list .animalcard').evaluateAll(cards=>cards.map(card=>{
+        const photo=card.querySelector('.catalog-card-photo').getBoundingClientRect();
+        const title=card.querySelector('.catalog-card-copy b').getBoundingClientRect();
+        return {width:photo.width,height:photo.height,captionGap:title.top-photo.bottom,captionInset:title.left-photo.left};
+      }));
+      assert(cardGeometry.length>1);
+      const first=cardGeometry[0];
+      for(const {width:photoWidth,height,captionGap,captionInset} of cardGeometry){
+        assert(Math.abs(photoWidth-first.width)<.1 && Math.abs(height-first.height)<.1, 'Unequal photo sizes');
+        assert(Math.abs(photoWidth*.75-height)<.1, 'Photo frame should be 4:3');
+        assert(Math.abs(captionGap-first.captionGap)<.1 && Math.abs(captionInset)<.1, 'Misaligned caption');
+      }
       await page.screenshot({path:path.join(output,`catalog-${theme}-${width}.png`)});
       await page.locator('#animals [data-go="species/enot-poloskun"]').click();
       await page.locator('#species.current').waitFor();

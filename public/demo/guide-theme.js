@@ -12,7 +12,7 @@
   function apply(dark) {
     const changed = root.classList.contains('dark') !== dark;
     root.classList.toggle('dark', dark);
-    browserBar?.setAttribute('content', dark ? '#171e1c' : '#ffffff');
+    browserBar?.setAttribute('content', dark ? '#16261b' : '#fbf5e9');
     if (toggle) {
       const next = dark ? 'Светлая тема' : 'Тёмная тема';
       toggle.setAttribute('aria-label', next);

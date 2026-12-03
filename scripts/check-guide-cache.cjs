@@ -114,6 +114,37 @@ test('offline audio supports a byte range from the saved recording', async () =>
   assert.deepEqual([...new Uint8Array(await part.arrayBuffer())], [20, 30, 40]);
 });
 
+test('a saved thumbnail is shown while the network refresh is pending', async () => {
+  let finishRefresh;
+  const refresh = new Promise(resolve => { finishRefresh = resolve; });
+  let writes = 0;
+  const app = worker({
+    fetch: () => refresh,
+    put: async () => { writes += 1; },
+    saved: () => new Response('thumbnail', {headers:{'Content-Type':'image/webp'}}),
+  });
+  const {response, settled} = app.request('assets/species/yak.webp');
+  try {
+    const shown = await Promise.race([response, new Promise(resolve => setImmediate(resolve))]);
+    assert.ok(shown, 'the cached image should not wait for the network');
+    assert.equal(await shown.text(), 'thumbnail');
+  } finally {
+    finishRefresh(new Response('<!doctype html>', {headers:{'Content-Type':'text/html'}}));
+  }
+  await settled();
+  assert.equal(writes, 0);
+});
+
+test('HTML fallbacks cannot be served or saved as thumbnails', async () => {
+  let wrote = false;
+  const fallback = () => new Response('<!doctype html>', {headers:{'Content-Type':'text/html'}});
+  const app = worker({fetch: async () => fallback(), saved:fallback, put: () => { wrote = true; }});
+  const {response, settled} = app.request('assets/species/yak.webp');
+  assert.equal((await response).type, 'error');
+  await settled();
+  assert.equal(wrote, false);
+});
+
 test('a server failure falls back to saved data', async () => {
   const app = worker({
     fetch: async () => new Response('unavailable', {status: 503}),

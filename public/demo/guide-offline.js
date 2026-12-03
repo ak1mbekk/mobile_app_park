@@ -1,10 +1,7 @@
 (() => {
-  const controls = [...document.querySelectorAll('#save-guide, #save-visit-guide')].map(button => ({
-    button,
-    status: document.getElementById(button.getAttribute('aria-describedby')),
-    icon: button.classList.contains('audio-save'),
-  }));
-  const audioSave = controls.find(control => control.icon)?.button;
+  const button = document.getElementById('save-profile-guide');
+  const status = document.getElementById('profile-offline-status');
+  const card = button?.closest('.profile-offline');
   const downloadLimit = 12000;
   const retryDelay = 20000;
   const {cacheName, previousCacheName} = window.parkGuideAudio;
@@ -12,48 +9,40 @@
   const connection = navigator.connection;
   const canSave = window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window;
   const packaged = ['bundled','api'].includes(window.parkGuideConfig?.mode);
-  const labels = {
-    saving: 'Сохраняем путеводитель…',
-    offline: 'Нет связи',
-    weak: 'Слабая связь.',
-  };
-  const indicator = document.createElement('div');
-  indicator.className = 'guide-sync-status';
-  indicator.setAttribute('role', 'status');
-  indicator.hidden = true;
-  const message = document.createElement('span');
-  indicator.append(message);
-  const mapHeader = document.querySelector('.visitor-map-head');
-  (mapHeader || document.body).append(indicator);
+  const saving = 'Сохраняем путеводитель…';
 
   let currentRequest;
   let currentJob;
   let retry;
   let saved = false;
-  let explicitSave = false;
+  let partialSummary = '';
   let updateJob;
   let updateRetry;
 
-  function report(state) {
-    indicator.dataset.state = state;
-    indicator.hidden = !labels[state];
-    message.textContent = state === 'weak' && connection?.saveData ? 'Экономия трафика' : labels[state] || '';
-    audioSave?.setAttribute('aria-busy',String(state === 'saving'));
+  function report(state, text) {
+    if (!button || !status) return;
+    const available = state === 'saved' || state === 'updating';
+    if (card) card.dataset.state = state;
+    status.dataset.state = state;
+    status.textContent = text;
+    status.classList.toggle('z-sr', available);
+    button.hidden = available || state === 'unavailable';
+    button.disabled = state === 'saving' || state === 'offline';
+    button.setAttribute('aria-busy', String(state === 'saving'));
+  }
+
+  function reportConnection() {
+    if (saved || !canSave) return;
+    const online = navigator.onLine;
+    const notice = online
+      ? (connection?.saveData ? 'Включена экономия трафика.' : 'Слабая связь.') + ' Сохранение продолжится при хорошем соединении.'
+      : 'Нет связи. Подключитесь к интернету, чтобы сохранить путеводитель.';
+    report(online ? 'weak' : 'offline', partialSummary ? notice + ' ' + partialSummary + '.' : notice);
   }
 
   function markSaved() {
     saved = true;
-    for (const {button, status, icon} of controls) {
-      status.dataset.state = 'saved';
-      status.textContent = 'Карта и аудиогид сохранены.';
-      if (icon) {
-        button.dataset.state = 'saved';
-        button.setAttribute('aria-disabled', 'true');
-        button.setAttribute('aria-label', 'Сохранено для прогулки');
-      } else {
-        button.hidden = true;
-      }
-    }
+    report('saved', 'Карта и аудиогид сохранены.');
   }
 
   function weakConnection() {
@@ -95,7 +84,9 @@
     if (mapReady && count === recordings.length) return markSaved();
     const mapStatus = mapReady ? 'Карта сохранена' : 'Карта не сохранена';
     const audioStatus = count ? `аудио ${count} из ${recordings.length}` : 'аудио не сохранено';
-    for (const {status} of controls) status.textContent = `${mapStatus} · ${audioStatus}`;
+    partialSummary = `${mapStatus} · ${audioStatus}`;
+    if (navigator.onLine) report('pending', partialSummary);
+    else reportConnection();
   }
 
   async function waitForShell() {
@@ -142,19 +133,22 @@
 
   async function saveRecordings() {
     const cache = await caches.open(cacheName);
-    for (const url of queue()) {
-      if (await readSavedAudio(url)) continue;
-      if (!navigator.onLine || weakConnection()) throw new DOMException('Connection unavailable', 'AbortError');
-      await downloadTrack(url, cache);
+    const recordings = queue();
+    let completed = 0;
+    for (const url of recordings) {
+      if (!await readSavedAudio(url)) {
+        if (!navigator.onLine || weakConnection()) throw new DOMException('Connection unavailable', 'AbortError');
+        await downloadTrack(url, cache);
+      }
+      completed += 1;
+      if (navigator.onLine) {
+        report('saving', `${saving} Аудиозаписи ${completed} из ${recordings.length}.`);
+      }
     }
   }
 
   async function saveForWalk() {
-    report('saving');
-    for (const {button, status} of controls) {
-      if (!explicitSave) status.textContent = '';
-      button.dataset.state = 'saving';
-    }
+    report('saving', saving);
     const results = await Promise.allSettled([saveRecordings(), waitForShell()]);
     const failed = results.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
@@ -162,19 +156,11 @@
   }
 
   async function showFailure(error) {
-    for (const {button} of controls) delete button.dataset.state;
     await restoreSavedState().catch(() => {});
-    if (!navigator.onLine) report('offline');
-    else if (weakConnection() || ['AbortError','TimeoutError'].includes(error.name)) report('weak');
-    else {
-      report('');
-      if (explicitSave) {
-        for (const {status} of controls) {
-          status.dataset.state = 'error';
-          status.textContent += ' Загрузка прервалась. Попробуйте ещё раз.';
-        }
-      }
-    }
+    if (saved) return;
+    if (!navigator.onLine || weakConnection() || ['AbortError','TimeoutError'].includes(error.name)) {
+      reportConnection();
+    } else report('error', 'Сохранение прервалось. Попробуйте ещё раз.');
   }
 
   function updateRecordings() {
@@ -186,36 +172,32 @@
     let shouldRetry = false;
     window.parkGuideAudioUpdates.refresh(selectedZone(),controller.signal,() => {
       downloadStarted = true;
-      report('saving');
+      if (saved) report('updating', 'Обновляем аудиогид… Сохранённые записи доступны.');
     }).then(incomplete => {
       shouldRetry = incomplete;
-      if (downloadStarted) report(navigator.onLine ? '' : 'offline');
-    }).catch(error => {
+    }).catch(() => {
       shouldRetry = true;
-      if (!navigator.onLine) report('offline');
-      else if (downloadStarted) report(weakConnection() || ['AbortError','TimeoutError'].includes(error?.name) ? 'weak' : '');
     }).finally(() => {
       updateJob = undefined;
+      if (saved && downloadStarted) markSaved();
       if (shouldRetry && navigator.onLine) updateRetry = setTimeout(updateRecordings,retryDelay);
     });
   }
 
   function start({manual = false} = {}) {
-    if (manual) explicitSave = true;
     clearTimeout(retry);
-    if (!navigator.onLine) { report('offline'); return; }
+    if (!navigator.onLine) { reportConnection(); return; }
     if (saved || !canSave) {
-      if (!updateJob && !weakConnection()) report('');
       updateRecordings();
       return;
     }
     if (currentJob || (document.hidden && !manual)) return;
     if (weakConnection()) {
-      report('weak');
+      reportConnection();
       retry = setTimeout(start, retryDelay);
       return;
     }
-    currentJob = saveForWalk().then(() => report(navigator.onLine ? '' : 'offline'), showFailure).finally(() => {
+    currentJob = saveForWalk().catch(showFailure).finally(() => {
       currentJob = undefined;
       updateRecordings();
       if (!saved && navigator.onLine) retry = setTimeout(start, retryDelay);
@@ -224,12 +206,15 @@
 
   window.addEventListener('offline', () => {
     stopRequest();
-    report('offline');
+    reportConnection();
     if (canSave && !saved) restoreSavedState().catch(() => {});
   });
-  for (const {button} of controls) {
+  if (button) {
     if (canSave) button.onclick = () => start({manual:true});
     else button.hidden = true;
+  }
+  if (!canSave && !packaged) {
+    report('unavailable', 'Сохранение недоступно в этом браузере.');
   }
 
   window.addEventListener('online', () => {
@@ -238,7 +223,7 @@
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
   connection?.addEventListener('change', () => {
-    if (weakConnection() && ((!saved && canSave) || updateJob)) { stopRequest(); report('weak'); }
+    if (weakConnection() && ((!saved && canSave) || updateJob)) { stopRequest(); reportConnection(); }
     start();
   });
   window.addEventListener('load', () => {
@@ -248,5 +233,5 @@
       .then(registration => registration?.update()).catch(() => {});
   }, {once:true});
   if (window.parkGuideData.apiUrl('/api/v1/audio')) setInterval(start,60000);
-  if (!navigator.onLine) report('offline');
+  if (!navigator.onLine) reportConnection();
 })();

@@ -25,9 +25,10 @@ body.in-guide .guide-header { position:static; width:100%; }
   padding-inline:var(--atlas-margin);
 }
 #park .park-layout { align-items:start; padding-top:22px; gap:24px; }
-#park .atlas-masthead h1, .visitor-screen .p-title, .catalog h1, #species-name, #p-animal-title {
+#park .atlas-masthead h1 {
   font:normal clamp(36px,5.8vw,66px)/1.04 var(--atlas-title); letter-spacing:-.045em; margin:0 0 16px;
 }
+.visitor-screen .p-title { margin:0 0 16px; }
 .atlas-cover { margin:0; }
 .atlas-cover img { width:100%; height:auto; aspect-ratio:1.96; object-fit:cover; object-position:center 29%; display:block; }
 .atlas-cover figcaption { display:flex; align-items:center; justify-content:space-between; padding:9px 0; font:14px/1.3 var(--zk-font); }
@@ -54,92 +55,225 @@ body.in-guide .guide-header { position:static; width:100%; }
 html:not(.dark) body.in-guide { --zk-cta:#254f3c; --zk-stone:84 98 86; }
 .in-guide :focus-visible { outline:2px solid #315f46; outline-offset:3px; }
 #park .atlas-cover figcaption { padding-block:0; border-bottom:1px solid var(--line); }
-.atlas-cover figcaption a,.tour-portrait figcaption a { display:inline-flex; align-items:center; min-height:44px; }
+.atlas-cover figcaption a { display:inline-flex; align-items:center; min-height:44px; }
 #park .directory-animals { display:grid; grid-template-columns:clamp(72px,8vw,98px) 1fr auto; gap:16px; }
 .directory-animals img { display:block; width:100%; height:auto; aspect-ratio:1.22; object-fit:cover; }
 #park .park-locality { grid-column:1/-1; padding:0; margin-top:4px; color:var(--muted); }
 #animals .catalog { width:min(100%,1160px); padding-inline:var(--atlas-margin); }
-#animals #catalog-title { font:normal clamp(32px,5vw,54px)/1.05 var(--atlas-title); margin:0; }
-#animals .animalcard { border:0; border-bottom:1px solid var(--line); background:transparent; border-radius:0; }
-#animals .catalog-card-copy { padding:10px 0 14px; }
-#animals .animalcard .catalog-card-copy b { font:normal clamp(19px,2.4vw,25px)/1.1 var(--atlas-title); }
-#animals .animalcard.catalog-feature,#species #species-photo,.p-content .p-animal-photo { border-radius:3px; }
+#species #species-photo,.p-content .p-animal-photo { border-radius:3px; }
 #species .p-primary,.visitor-screen .visitor-info .p-primary { display:inline-flex; align-items:center; justify-content:center; width:fit-content; padding:12px 18px; border-radius:3px; background:#254f3c; color:white; text-decoration:none; }
 #species .species-heading { margin-block:0 20px; }
 #species .species-heading button { margin:0; }
-.in-guide .visitor-info { max-width:920px; padding-block:20px 48px; }
-.visitor-info .p-back,#animal .p-back,#feed .p-back { min-width:44px; }
-.visitor-info .p-title { margin:10px 0 22px; }
+#animal .p-back,#feed .p-back { min-width:44px; }
+.in-guide .visitor-info,.in-guide .profile-content {
+  display:grid;
+  gap:var(--z-section-gap);
+  max-width:720px;
+  padding-block:var(--z-section-gap) 48px;
+  font:var(--z-detail-body);
+}
+.guide-detail-header { display:flex; align-items:center; gap:var(--z-related-gap); }
+.guide-detail-header .p-title { margin:0; text-wrap:balance; }
+.visitor-screen .guide-detail-header .p-back {
+  flex:none;
+  width:var(--z-touch-size);
+  height:var(--z-touch-size);
+  min-width:var(--z-touch-size);
+  margin:0;
+  border-radius:12px;
+  background:var(--z-cloud);
+}
+.visitor-screen .guide-detail-header .p-back:active { background:var(--z-selection); }
 .profile-icons { position:absolute; overflow:hidden; }
-#profile .profile-content, #sign-in .profile-content { max-width:560px; padding-block:28px 36px; }
-#profile .profile-heading { margin-bottom:20px; }
-#profile .profile-heading .p-title { margin:0; }
-.profile-account { margin-top:26px; }
-.profile-account h2 { margin:0 0 8px; color:var(--z-ink); font:650 18px/1.3 var(--z-font); }
-.profile-row small { display:block; margin-top:3px; color:var(--z-muted); font:400 14px/1.25 var(--z-font); }
-.profile-list { margin:0; padding:0; list-style:none; border-top:1px solid var(--z-line); }
-.profile-list li { border-bottom:1px solid var(--z-line); }
-.profile-menu .profile-row {
-  display:grid; grid-template-columns:24px minmax(0,1fr) 20px; align-items:center; gap:12px;
-  min-height:60px; padding:12px 6px; color:var(--z-ink); font-weight:600; line-height:1.3; text-decoration:none;
+body.in-guide.guide-header-hidden > .guide-header { display:none; }
+.in-guide :is(.visit-overview,.profile-content) { max-width:560px; }
+#visit .visit-overview { padding-block:calc(var(--z-gutter) + env(safe-area-inset-top)) 48px; }
+#profile .profile-content {
+  padding-block-start:calc(var(--z-section-gap) + env(safe-area-inset-top));
 }
-.profile-menu .profile-row[aria-disabled="true"] { color:var(--z-muted); }
-.profile-menu svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
-.profile-row .profile-lock { width:20px; height:20px; color:var(--z-muted); }
-.profile-menu a:focus-visible { outline-color:var(--z-link); }
-@media (hover:hover) {
-  .profile-menu a.profile-row:hover { background:var(--z-cloud); }
+#profile .profile-header { display:grid; justify-items:start; gap:var(--z-card-gap); }
+#profile .profile-header .guide-wordmark { min-height:0; margin:0; }
+#profile .profile-offline {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 44px;
+  align-items:center;
+  gap:var(--z-card-gap);
+  min-width:0;
+  padding:var(--z-gutter);
+  border:1px solid var(--z-line);
+  border-radius:16px;
+  background:var(--z-panel);
 }
-.sign-in-heading { display:flex; align-items:center; gap:8px; margin-bottom:16px; }
-#sign-in .sign-in-heading :is(.p-title,.p-back) { margin:0; }
-#sign-in #sign-in-status { margin:0 0 16px; max-width:38ch; color:var(--z-muted); }
+#profile .profile-offline-copy { display:grid; gap:4px; }
+#profile .profile-offline-symbol {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  border-radius:12px;
+  background:var(--z-cloud);
+  color:var(--z-link);
+}
+#profile .profile-offline-symbol svg {
+  width:24px; height:24px; fill:none; stroke:currentColor;
+  stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
+}
+#profile .profile-offline-check { display:none; }
+#profile .profile-offline:is([data-state="saved"],[data-state="updating"]) .profile-offline-symbol {
+  border-radius:50%;
+  background:var(--z-zone-one);
+  color:var(--z-good);
+}
+#profile .profile-offline:is([data-state="saved"],[data-state="updating"]) .profile-offline-check { display:block; }
+#profile .profile-offline:is([data-state="saved"],[data-state="updating"]) .profile-offline-download { display:none; }
+#profile .profile-offline h2 { font:var(--z-detail-heading); }
+#profile .profile-offline p { color:var(--z-muted); font:400 .875rem/1.4 var(--z-font); }
+#profile .profile-offline-action {
+  grid-column:1 / -1;
+  justify-self:start;
+  min-height:var(--z-touch-size);
+  padding:var(--z-related-gap) var(--z-card-gap);
+  border:1px solid var(--z-map-edge);
+  border-radius:12px;
+  color:var(--z-on-map);
+  background:var(--z-map-fill);
+  font:var(--z-detail-label);
+  text-align:left;
+}
+#profile .profile-offline-action:disabled {
+  border-color:var(--z-line);
+  color:var(--z-muted);
+  background:var(--z-panel);
+  cursor:default;
+}
+@media(hover:hover) {
+  #profile .profile-offline-action:hover:not(:disabled) { background:var(--z-map-hover); }
+}
+#visit .guide-detail-header {
+  display:grid;
+  justify-items:start;
+  gap:var(--z-gutter);
+}
+#visit .guide-detail-header .p-back { background:transparent; }
+#visit .guide-detail-header .p-back:active { background:var(--z-selection); }
+#visit .visit-actions { display:grid; gap:var(--z-card-gap); }
+#visit .visit-tickets {
+  display:grid;
+  grid-template-columns:var(--z-control-icon) minmax(0,1fr) var(--z-control-icon);
+  align-items:center;
+  gap:var(--z-card-gap);
+  min-height:72px;
+  padding:var(--z-card-gap) var(--z-gutter);
+  border:1px solid var(--z-map-edge);
+  border-radius:16px;
+  background:var(--z-map-fill);
+  color:var(--z-on-map);
+  font:var(--z-primary-label);
+  overflow-wrap:anywhere;
+  text-decoration:none;
+}
+#visit .visit-tickets:active { filter:brightness(.92); }
+@media(hover:hover) {
+  #visit .visit-tickets:hover { background:var(--z-map-hover); }
+}
+.visit-facts {
+  display:grid; padding-inline:var(--z-gutter); border-radius:16px; background:var(--z-cloud);
+}
+.visit-fact {
+  display:grid; grid-template-columns:var(--z-control-icon) minmax(0,1fr);
+  align-items:start; gap:var(--z-card-gap); padding-block:var(--z-card-gap);
+}
+.visit-fact + .visit-fact { border-block-start:1px solid var(--z-line); }
+.visit-fact > .p-icon { color:var(--z-link); }
+.visit-fact h2 { margin:0 0 4px; font:var(--z-detail-heading); }
+.visit-fact :is(p,address) { margin:0; font:var(--z-detail-body); }
+.visit-fact .visit-fact-note { color:var(--z-muted); font:400 .875rem/1.35 var(--z-font); }
+.visit-fact time { font-variant-numeric:tabular-nums; white-space:nowrap; }
+:is(#visit,#profile) .guide-link-list .guide-link-row {
+  min-height:max(60px,var(--z-touch-size));
+  gap:var(--z-card-gap);
+}
+#sign-in #sign-in-status { max-width:38ch; color:var(--z-muted); }
 #sign-in .sign-in-action {
-  width:100%; min-height:48px; padding:8px 12px;
+  width:100%; min-height:var(--z-touch-size); padding:var(--z-related-gap) var(--z-card-gap);
   border:1px solid var(--z-line); border-radius:12px;
-  background:var(--z-cloud); color:var(--z-muted); font:600 16px/1.25 var(--z-font); cursor:default;
+  background:var(--z-cloud); color:var(--z-muted); font:var(--z-detail-label); cursor:default;
 }
-#visitor .visit-intro { display:flex; align-items:center; gap:8px; margin-bottom:24px; }
-#visitor .visit-intro .p-title { margin:0; text-wrap:balance; }
-#visitor .visit-intro .p-back { flex:none; width:var(--z-touch-size); height:var(--z-touch-size); margin:0; }
-#visitor details { margin:0; padding:0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; }
-#visitor details:last-of-type { border-bottom:1px solid var(--line); }
-#visitor summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:54px; padding:10px 0; font:650 18px/1.3 var(--z-font); cursor:pointer; list-style:none; }
+#visitor details {
+  margin:0; padding:0; border:0; border-top:1px solid var(--z-line); border-radius:0;
+  background:transparent; box-shadow:none;
+}
+#visitor details:last-of-type { border-bottom:1px solid var(--z-line); }
+#visitor summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--z-related-gap);
+  min-height:max(52px,var(--z-touch-size));
+  padding:4px var(--z-related-gap);
+  font:var(--z-detail-heading);
+  cursor:pointer;
+  list-style:none;
+  overflow-wrap:anywhere;
+}
 #visitor summary::-webkit-details-marker { display:none; }
-#visitor summary::after { content:'+'; font:normal 23px var(--zk-font); color:#315f46; }
-#visitor details[open] summary::after { content:'−'; }
-#visitor details>div { max-width:65ch; padding:0 0 16px; }
-#visitor details p,#visitor details li { line-height:1.55; }
-#visitor :is(a,.p-link) { width:fit-content; display:flex; align-items:center; min-height:var(--z-touch-size); margin:0; padding:4px 0; color:var(--z-link); font-size:16px; text-underline-offset:4px; }
-#visitor details ul { margin-block:0 8px; padding-left:1.3em; }
-#visitor details li+li { margin-top:7px; }
-#visitor .visit-offline { padding-block:0 16px; }
-#visitor .visit-offline h2 { margin:0; font:650 18px/1.3 var(--z-font); }
-#visitor .visit-offline p { margin:0; color:var(--z-muted); font-size:14px; }
-#visitor .visit-food-point { width:100%; min-height:54px; justify-content:space-between; gap:12px; border-bottom:1px solid var(--z-line); text-decoration:none; }
-#visitor .visit-food-point strong { display:block; color:var(--z-ink); }
-#visitor .visit-food-point small { display:block; margin-top:2px; color:var(--z-muted); font-size:14px; }
-#visitor .visit-food-point svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; }
-#visitor .visit-offline p:empty { display:none; }
-#tours .tour-intro p { max-width:52ch; font:normal clamp(18px,2vw,21px)/1.5 var(--zk-font); }
-.tour-intro p a,.tour-portrait a { color:#254f3c; text-underline-offset:3px; }
-.tour-portrait { margin:20px 0; }
+#visitor summary:active { background:var(--z-selection); }
+@media(hover:hover) {
+  #visitor summary:hover:not(:active) { background:var(--z-cloud); }
+}
+#visitor :is(.visit-disclosure,.visit-food-point svg) {
+  width:var(--z-control-icon); height:var(--z-control-icon); flex:none; fill:none;
+  stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+}
+#visitor details[open] .visit-disclosure { transform:rotate(180deg); }
+#visitor details>div { max-width:65ch; padding:0 var(--z-related-gap) var(--z-card-gap); }
+#visitor .visit-topic { max-width:65ch; }
+.in-guide .visitor-info :is(a,.p-link):not([hidden],.p-primary,.guide-link-row) {
+  width:fit-content;
+  max-width:100%;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  min-height:var(--z-touch-size);
+  margin:0;
+  padding:4px 0;
+  color:var(--z-link);
+  font:var(--z-detail-label);
+  overflow-wrap:anywhere;
+  text-decoration:underline;
+  text-underline-offset:4px;
+}
+#visitor :is(details,.visit-topic) ul { margin-block:0 var(--z-related-gap); padding-inline-start:1.25em; }
+#visitor :is(details,.visit-topic) li+li { margin-top:var(--z-related-gap); }
+#visitor .visit-food-point {
+  width:100%; min-height:max(52px,var(--z-touch-size)); justify-content:space-between;
+  gap:var(--z-related-gap); border-bottom:1px solid var(--z-line); text-decoration:none;
+}
+#visitor a.visit-food-point span { min-width:0; }
+#visitor .visit-food-point strong { display:block; color:var(--z-ink); font:var(--z-detail-label); }
+#visitor .visit-food-point small { display:block; color:var(--z-muted); font:400 .875rem/1.3 var(--z-font); }
 .tour-portrait img { display:block; width:100%; height:auto; aspect-ratio:1.85; object-fit:cover; }
-.tour-portrait figcaption { font:14px/1.4 var(--zk-font); }
-#tours .p-facts { display:flex; flex-wrap:wrap; gap:14px 32px; border-block:1px solid var(--line); padding-block:16px; margin:20px 0; }
-#tours .p-facts div { display:grid; gap:3px; padding:0; border:0; }
-#tours .p-facts dd { margin:0; font:normal 23px/1.2 var(--atlas-title); }
-.tour-links { display:flex; flex-wrap:wrap; gap:4px 20px; }
-#tours .tour-booking p { margin-bottom:10px; }
+#tours .p-facts {
+  display:flex; flex-wrap:wrap; gap:var(--z-related-gap) var(--z-section-gap);
+  border-block:1px solid var(--z-line); padding-block:var(--z-card-gap);
+}
+#tours .p-facts div { display:grid; gap:4px; padding:0; border:0; }
+#tours .p-facts dt { color:var(--z-muted); font:var(--z-detail-body); }
+#tours .p-facts dd { font:var(--z-detail-heading); }
+.tour-booking { display:grid; gap:var(--z-related-gap); }
+.tour-booking .p-primary {
+  min-height:var(--z-touch-size); gap:var(--z-related-gap); font:var(--z-detail-label);
+}
 @media(min-width:800px) {
-  #tours .tour-page { max-width:1160px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 40px; align-content:start; align-items:start; }
-  .tour-intro,#tours .p-facts,.tour-booking,.tour-links { grid-column:1; }
-  .tour-portrait { grid-column:2; grid-row:1 / span 4; margin:54px 0 0; }
+  #tours .tour-page { max-width:1120px; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; align-items:start; }
+  .tour-page .guide-detail-header { grid-column:1/-1; }
+  #tours .p-facts,.tour-booking,.tour-links { grid-column:1; }
+  .tour-portrait { grid-column:2; grid-row:2 / span 3; }
   .tour-portrait img { aspect-ratio:1.1; }
 }
 @media(max-width:380px) {
   #park .park-action { padding-inline:10px; font-size:15px; }
 }
 
-body.in-guide .visitor-screen .p-content h1.p-title { font:650 clamp(28px,7vw,36px)/1.12 var(--z-font); letter-spacing:-.025em; }
 .in-guide h1[tabindex="-1"]:focus { outline:0; }
 html { scroll-padding-block-start:80px; }

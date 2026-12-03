@@ -53,12 +53,17 @@
   function openRecording(stop) {
     current = stop;
     title.textContent = stop.title;
-    player.hidden = false;
+    setPlayerVisible(true);
     const blob = window.parkGuideAudioUpdates.recording(stop.file);
     const previous = downloadedUrl;
     downloadedUrl = blob ? URL.createObjectURL(blob) : undefined;
     audio.src = downloadedUrl || window.parkGuideAudio.path(stop);
     if (previous) URL.revokeObjectURL(previous);
+  }
+
+  function setPlayerVisible(visible) {
+    player.hidden = !visible;
+    document.documentElement.classList.toggle('guide-player-open', visible);
   }
 
   function rememberPlayback() {
@@ -81,7 +86,7 @@
     playAfterSeek = false;
     if (!stop || !Number.isFinite(saved.time) || saved.time < 0) {
       current = null;
-      player.hidden = true;
+      setPlayerVisible(false);
       labelControls();
       return;
     }
@@ -119,7 +124,7 @@
     audio.load();
     if (downloadedUrl) URL.revokeObjectURL(downloadedUrl);
     downloadedUrl = undefined;
-    player.hidden = true;
+    setPlayerVisible(false);
     rememberPlayback();
     labelControls();
     const focusTarget = trigger?.isConnected && trigger.getClientRects().length ? trigger

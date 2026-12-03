@@ -104,7 +104,7 @@ async function checkMobile(browser, model, checkEveryName, output) {
 
     await page.evaluate(() => scrollTo(0, 0));
     await page.locator('#catalog-search-toggle').tap();
-    assert.equal(await page.locator('#catalog-list [data-go="' + lastRoute + '"]').count(), 0);
+    await page.locator('#catalog-list [data-go="' + lastRoute + '"]').waitFor({state:'detached'});
     const lastAnimal = animals.find(animal => routeFor(animal) === lastRoute);
     const queries = checkEveryName ? animals : [lastAnimal, animals.find(animal => animal.slug === 'filin')];
     for (const animal of queries) {

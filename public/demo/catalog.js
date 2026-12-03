@@ -76,7 +76,7 @@
     empty.hidden = matches.length > 0;
     document.getElementById('catalog-count').textContent=(filtered?'Найдено: ':'В каталоге: ')+matches.length;
     section.classList.toggle('catalog-filtered',filtered);
-    list.setItems(matches, !filtered);
+    list.setItems(matches);
   }
   function applyFilter() {
     returnCard = '';
@@ -159,17 +159,18 @@
     return {animal, group, route, text};
   }
 
-  function makeCard({fallbackCard, animal, route}, highlightFeature) {
+  function makeCard({fallbackCard, animal, route}) {
     if (fallbackCard) return fallbackCard;
     const button = document.createElement('button');
     button.type='button';button.className='animalcard';
     button.dataset.go=route;
-    button.classList.toggle('catalog-feature', highlightFeature && animal.slug === 'evropeyskaya-lan');
+    const photoFrame = document.createElement('span');
+    photoFrame.className = 'catalog-card-photo';
     if(animal.thumbnail){
       const photo=document.createElement('img');photo.loading='lazy';photo.decoding='async';photo.alt='';
       photo.onerror = () => photo.remove();
       photo.src=animal.thumbnail;
-      button.append(photo);
+      photoFrame.append(photo);
     }
     const copy=document.createElement('span');copy.className='catalog-card-copy';
     const name=document.createElement('b');
@@ -181,7 +182,7 @@
       location.textContent = zones.size > 1 ? 'Обе зоны' : [...zones][0];
       copy.append(location);
     }
-    button.append(copy);
+    button.append(photoFrame, copy);
     return button;
   }
   search.addEventListener('input',applyFilter);
@@ -218,7 +219,7 @@
     filter();
     restoreFocus();
     if (document.getElementById('species').classList.contains('current')) detail();
-    document.dispatchEvent(new Event('parkcatalogready'));
+    document.dispatchEvent(new CustomEvent('parkcatalogready',{detail:[...bySlug.values()]}));
   }
   async function loadCatalog() {
     try {
@@ -245,7 +246,7 @@
       focusPending = false;
       list.hide();
     }
-    if (!['animals','species','map','feed'].includes(screen)) return;
+    if (!['park','animals','species','map','feed'].includes(screen)) return;
     const canLoad = location.protocol !== 'file:';
     if (screen === 'species') {
       detail(canLoad && !bySlug.size);

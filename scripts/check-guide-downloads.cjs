@@ -3,6 +3,9 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const base = process.argv[2] || 'http://127.0.0.1:8170/demo/';
 const audioPage = base + 'index.html#audio';
+const profilePage = base + 'index.html#profile';
+const profileStatus = '#profile-offline-status';
+const profileSave = '#save-profile-guide';
 const waiting = {timeout:25000};
 
 function fetchRecorder() {
@@ -37,21 +40,28 @@ async function testResume(browser) {
     await page.goto(audioPage + '/2/7');
     await page.waitForFunction(() => window.audioRequests.includes('llama'), null, waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests), ['watusi','alpaca','llama']);
-    assert(await page.locator('#save-guide[aria-busy="true"]').isVisible());
+    assert.equal(await page.locator('#save-guide, #offline-guide-status, .guide-sync-status').count(), 0);
+    await page.locator('.z-dock a[href="#profile"]').click();
+    await page.locator(profileStatus + '[data-state="saving"]').waitFor(waiting);
+    assert(await page.locator(profileSave + '[aria-busy="true"]').isDisabled());
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
-    await page.getByText('Нет связи',{exact:true}).waitFor(waiting);
-    await page.locator('#offline-guide-status').filter({hasText:'Карта сохранена · аудио 2 из 8'}).waitFor(waiting);
+    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 8'}).waitFor(waiting);
+    assert(await page.locator(profileSave).isDisabled());
+    await page.goBack();
+    await page.waitForURL(audioPage + '/2/7');
     await page.locator('.guide-listen:visible').click();
     await page.getByText('Запись не сохранена. Доступен текст рассказа.',{exact:true}).waitFor(waiting);
     await page.getByRole('button',{name:'Закрыть плеер'}).click();
 
     await page.evaluate(() => { window.holdRecording = ''; });
     await context.setOffline(false);
-    await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor({...waiting,state:'attached'});
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
       ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal']);
-    assert(!await page.locator('.guide-sync-status').isVisible());
+    await page.locator('.z-dock a[href="#profile"]').click();
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
+    assert(await page.locator(profileSave).isHidden());
 
     await context.setOffline(true);
     await page.goto('about:blank');
@@ -72,20 +82,20 @@ async function testWeakConnection(browser) {
       Object.defineProperty(navigator, 'connection', {value:link});
     });
     const page = await context.newPage();
-    await page.goto(audioPage);
-    await page.getByText('Слабая связь.', {exact:true}).waitFor(waiting);
+    await page.goto(profilePage);
+    await page.locator(profileStatus + '[data-state="weak"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests), []);
     await page.evaluate(() => {
       navigator.connection.effectiveType = '4g';
       navigator.connection.dispatchEvent(new Event('change'));
     });
-    await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
       ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal']);
 
     await page.reload();
-    await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);
-    assert(!await page.locator('.guide-sync-status').isVisible());
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
+    assert(await page.locator(profileSave).isHidden());
     assert.deepEqual(await page.evaluate(() => window.audioRequests), []);
   } finally { await context.close(); }
 }
@@ -101,10 +111,10 @@ async function testTransferTimeout(browser) {
       window.addEventListener('load', () => { window.holdRecording = 'watusi'; });
     });
     const page = await context.newPage();
-    await page.goto(audioPage);
-    await page.getByText('Слабая связь.', {exact:true}).waitFor(waiting);
+    await page.goto(profilePage);
+    await page.locator(profileStatus + '[data-state="weak"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests), ['watusi']);
-    assert.equal(await page.locator('.audio-save[data-state="saved"]').count(), 0);
+    assert(await page.locator(profileSave).isEnabled());
   } finally { await context.close(); }
 }
 
@@ -152,8 +162,8 @@ async function testCaracalPlayback(browser) {
     assert.equal(new URL(page.url()).hash, '#map/1/40.2');
     await playCaracal(await openCaracalOnMap());
 
-    await page.goto(audioPage);
-    await page.locator('.audio-save[data-state="saved"]').waitFor(waiting);
+    await page.goto(profilePage);
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, waiting);
     await context.setOffline(true);
     await page.goto(base + 'index.html#species/karakal');

@@ -202,6 +202,8 @@ async function checkParkTransfer(browser, offline) {
       await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
       await context.setOffline(true);
     }
+    await page.getByRole('link',{name:/Спланировать визит/}).click();
+    await page.waitForURL('**/index.html#visit');
     await page.getByRole('link',{name:'Как добраться'}).click();
     await page.waitForURL('**/map.html#map/1/directions');
     await page.getByRole('heading',{name:'Как добраться'}).waitFor();

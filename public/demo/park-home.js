@@ -6,24 +6,6 @@
     show();
   });
   let lastView;
-  const featured = [...document.querySelectorAll('.z-gallery a')].map(link => {
-    const image = link.querySelector('img');
-    const title = link.querySelector('strong');
-    return {link, image, title, href:link.getAttribute('href'), src:image.getAttribute('src'),
-      name:title.textContent, slug:link.hash === '#animal' ? 'kapibara' : link.hash.slice('#species/'.length)};
-  });
-  function applyPublication(source) {
-    const animals = new Map((source?.animals || []).map(animal => [animal.slug, animal]));
-    for (const entry of featured) {
-      const animal = animals.get(entry.slug);
-      entry.link.hidden = source !== null && !animal?.thumbnail;
-      if (entry.link.hidden) continue;
-      entry.link.href = animal ? '#species/' + encodeURIComponent(animal.slug) : entry.href;
-      entry.image.src = animal?.thumbnail ?? entry.src;
-      entry.title.textContent = animal?.name ?? entry.name;
-    }
-    if (source && location.hash === '#animal') show();
-  }
   function syncMapLinks() {
     let zone;
     try { zone = localStorage.getItem('park-map-zone'); } catch {}
@@ -34,7 +16,7 @@
   }
 
   function show() {
-    const route = location.hash.slice(1).split('/')[0];
+    const [route, subsection] = location.hash.slice(1).split('/');
     if (route === 'animal' && window.parkGuideData.live) {
       window.conceptReplace('species/kapibara');
       return;
@@ -47,8 +29,8 @@
       window.parkGuideHistory.replaceDocument('map.html#map/1/directions');
       return;
     }
-    const active = window.showGuideScreen(route);
-    const view = ['species','audio'].includes(active.id) ? location.hash : active.id;
+    const active = window.showGuideScreen(route, subsection);
+    const view = ['species','audio','visitor'].includes(active.id) ? location.hash : active.id;
     const changed = view !== lastView;
     lastView = view;
     if (changed) window.scrollTo(0, 0);
@@ -86,7 +68,10 @@
   window.addEventListener('hashchange', show);
   window.addEventListener('pageshow', syncMapLinks);
   syncMapLinks();
-  window.parkGuideData.ready.then(applyPublication);
-  window.parkGuideData.subscribe(applyPublication);
+  const redirectPublishedCapybara = source => {
+    if (source && location.hash === '#animal') show();
+  };
+  window.parkGuideData.ready.then(redirectPublishedCapybara);
+  window.parkGuideData.subscribe(redirectPublishedCapybara);
   show();
 })();

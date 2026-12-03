@@ -4,7 +4,6 @@
   window.createParkCatalogWindow = (grid, makeCard) => {
     const mounted = new Map();
     let items = [];
-    let highlightFeature = false;
     let active = false;
     let layout = null;
     let frame = 0;
@@ -20,9 +19,10 @@
       if (!width) return null;
       const style = getComputedStyle(grid);
       const columns = Number(style.getPropertyValue('--catalog-columns'));
-      const ratio = Number(style.getPropertyValue('--catalog-card-ratio'));
+      const photoHeightRatio = Number(style.getPropertyValue('--catalog-photo-height-ratio'));
+      const captionHeight = parseFloat(style.getPropertyValue('--catalog-caption-height'));
       const cardWidth = (width - parseFloat(style.columnGap) * (columns - 1)) / columns;
-      const rowHeight = cardWidth / ratio;
+      const rowHeight = cardWidth * photoHeightRatio + captionHeight;
       const rowCount = Math.ceil(items.length / columns);
       grid.style.gridTemplateRows = rowCount ? `repeat(${rowCount}, ${rowHeight}px)` : 'none';
       for (const [index, card] of mounted) position(card, index, columns);
@@ -59,7 +59,7 @@
       for (const index of [...wanted].sort((a,b) => b - a)) {
         let card = mounted.get(index);
         if (!card) {
-          card = makeCard(items[index], highlightFeature);
+          card = makeCard(items[index]);
           card.dataset.catalogIndex = index;
           position(card, index, columns);
           grid.insertBefore(card, next);
@@ -118,9 +118,8 @@
     }).observe(grid);
 
     return {
-      setItems(next, feature) {
+      setItems(next) {
         items = next;
-        highlightFeature = feature;
         clear();
         layout = null;
         render();

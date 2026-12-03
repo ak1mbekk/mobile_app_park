@@ -3,13 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#fbf5e9">
   <script src="guide-theme.js"></script>
   <script src="guide-history.js"></script>
   <script src="guide-tab-motion.js"></script>
   <script defer src="guide-config.js"></script>
   <script defer src="guide-data.js" data-prefer-saved></script>
-  <script defer src="vendor/slide-tabs/tabs.js"></script>
   <title>Карта Парка животных</title>
   <link rel="icon" type="image/png" href="assets/park-favicon.png">
   <link rel="apple-touch-icon" href="assets/park-touch-icon.png">
@@ -34,6 +33,9 @@
     <symbol id="icon-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v5l-4 2v-7Z"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="icon-back" viewBox="0 0 24 24"><path d="m13 6-6 6 6 6M7 12h13"/></symbol>
+    <symbol id="icon-forward" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-bus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="14" rx="3"/><path d="M4 11h16m-13 7v2m10-2v2m-9-5h.1m7.9 0h.1"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
     <symbol id="icon-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h3c4 0 2-8 6-10"/></symbol>
     <symbol id="route-start" viewBox="0 0 32 36">
       <circle cx="16" cy="18" r="10" fill="var(--z-panel)" stroke="white" stroke-width="4"/>
@@ -65,14 +67,17 @@
         <span>Парк<br>животных</span>
       </a>
       <nav class="app-nav slide-tabs" aria-label="Навигация по парку">
-        <span class="slide-tabs-motion" aria-hidden="true"></span>
-        <a href="index.html#park"><svg aria-hidden="true"><use href="#icon-home"/></svg><span>Главная</span></a>
-        <a href="index.html#animals"><svg aria-hidden="true"><use href="#icon-paw"/></svg><span>Животные</span></a>
-        <button type="button" data-shell="map" aria-current="page"><svg aria-hidden="true"><use href="#icon-map"/></svg><span>Карта</span></button>
-        <a href="index.html#profile"><svg aria-hidden="true"><use href="#icon-profile"/></svg><span>Профиль</span></a>
+        <span class="slide-tabs-motion" aria-hidden="true"><span class="slide-tabs-cursor">
+          <svg class="slide-tabs-notch" viewBox="0 0 72 24"><path d="M0 0h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4v24H0Z"/><path class="slide-tabs-edge" d="M0 .5h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4"/></svg>
+        </span></span>
+        <a href="index.html#park"><span class="slide-tabs-icon" aria-hidden="true"><svg><use href="#icon-home"/></svg></span><span>Главная</span></a>
+        <a href="index.html#animals"><span class="slide-tabs-icon" aria-hidden="true"><svg><use href="#icon-paw"/></svg></span><span>Животные</span></a>
+        <button type="button" data-shell="map" aria-current="page"><span class="slide-tabs-icon" aria-hidden="true"><svg><use href="#icon-map"/></svg></span><span>Карта</span></button>
+        <a href="index.html#profile"><span class="slide-tabs-icon" aria-hidden="true"><svg><use href="#icon-profile"/></svg></span><span>Профиль</span></a>
       </nav>
 
     </aside>
+    <script>window.parkGuideStartTabMotion?.();</script>
 
     <main id="map" class="screen current" aria-label="Карта парка">
       <div class="map-mount">
@@ -118,25 +123,41 @@
             </a>
           </header>
           <div class="map-transfer-body">
-            <address>Деревня Глинище, Малаховецкий с/с, 31<br>Барановичский район</address>
+            <address>Деревня Глинище, Малаховецкий&nbsp;с/с,&nbsp;31<br>Барановичский район</address>
             <nav class="map-transfer-modes" aria-label="Между локациями">
               <a data-transfer-mode="bus" href="#map/1/directions">Автобус</a>
               <a data-transfer-mode="car" href="#map/1/directions/car">На машине</a>
             </nav>
             <div data-transfer-info="bus">
-              <ul class="map-shuttle-stops" aria-label="Остановки в парке">
-                <li><a href="#map/1/park-shuttle-stop"><svg viewBox="0 0 32 36" aria-hidden="true"><use href="#route-bus"/></svg><strong>Казачны мір</strong><small>Остановка у касс</small></a></li>
-                <li><a href="#map/2/park-shuttle-stop"><svg viewBox="0 0 32 36" aria-hidden="true"><use href="#route-bus"/></svg><strong>Лясныя таямніцы</strong><small>Остановка у касс</small></a></li>
+              <ul class="map-shuttle-stops guide-link-list" aria-label="Остановки в парке">
+                <li><a class="guide-link-row" href="#map/1/park-shuttle-stop">
+                  <svg aria-hidden="true"><use href="#icon-bus"/></svg>
+                  <span><strong>Казачны мір</strong><small>Остановка у касс</small></span>
+                  <svg aria-hidden="true"><use href="#icon-forward"/></svg>
+                </a></li>
+                <li><a class="guide-link-row" href="#map/2/park-shuttle-stop">
+                  <svg aria-hidden="true"><use href="#icon-bus"/></svg>
+                  <span><strong>Лясныя таямніцы</strong><small>Остановка у касс</small></span>
+                  <svg aria-hidden="true"><use href="#icon-forward"/></svg>
+                </a></li>
               </ul>
               <details class="shuttle-schedule" id="shuttle-schedule">
-                <summary>Расписание автобуса</summary>
+                <summary>Расписание автобуса<svg class="p-icon" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
                 <dl class="shuttle-departures" aria-label="Время отправления по остановкам"></dl>
               </details>
             </div>
             <div data-transfer-info="car" hidden>
-              <ul class="map-transfer-points">
-                <li data-marker="start"><a><span>Откуда</span><strong></strong></a></li>
-                <li data-marker="finish"><a><span>Куда</span><strong></strong></a></li>
+              <ul class="map-transfer-points guide-link-list">
+                <li data-marker="start"><a class="guide-link-row">
+                  <svg aria-hidden="true"><use href="#icon-route"/></svg>
+                  <span><small>Откуда</small><strong></strong></span>
+                  <svg aria-hidden="true"><use href="#icon-forward"/></svg>
+                </a></li>
+                <li data-marker="finish"><a class="guide-link-row">
+                  <svg aria-hidden="true"><use href="#icon-place"/></svg>
+                  <span><small>Куда</small><strong></strong></span>
+                  <svg aria-hidden="true"><use href="#icon-forward"/></svg>
+                </a></li>
               </ul>
               <p class="map-route-distance" aria-label="Длина маршрута"></p>
             </div>

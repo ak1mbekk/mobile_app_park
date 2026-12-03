@@ -1,18 +1,19 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide86';
+const cacheName = 'animal-park-map:zoo-guide111';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
-  'audio-stops.js','audio-guide.js','guide-theme.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js','vendor/slide-tabs/tabs.js',
+  'audio-stops.js','audio-guide.js','guide-theme.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js',
   'assets/species/alpaka.webp','assets/species/oslyi.webp','assets/species/burskaya-koza.webp',
   'assets/species/bactrian-camel.jpg','assets/species/lamancha-goat.jpg',
   'assets/species/evropeyskaya-lan.webp','assets/species/vatusi.webp','assets/lemur.webp','assets/tamarin.webp',
-  'map.html','guide-ui.css','assets/caracal.webp','assets/species/filin.webp','assets/species/lama.webp','base.css','park-home.css','park-home.js','guide-history.js','guide-tab-motion.js','park-schedule.js','feeding-model.js','catalog-window.js','catalog.js','feedings.js','feedings.css',
+  'map.html','guide-ui.css','assets/caracal.webp','assets/species/filin.webp','assets/species/lama.webp','base.css','park-home.css','park-home.js','home-gallery.js','guide-history.js','guide-tab-motion.js','park-schedule.js','feeding-model.js','catalog-window.js','catalog.js','feedings.js','feedings.css',
   'feeding-programme.json','catalogue.json','vendor/park-menu/menu.css','guide-shell.css','catalog-editorial.css',
   'assets/species/kinkazhu.webp','assets/species/belyij-aist.webp','assets/species/indijskij-dikobraz.webp',
   'assets/species/nosuxa.webp','assets/species/surikatyi.webp',
-  'assets/capybara.webp','assets/raccoon.webp','assets/bison.webp','assets/park-wordmark.webp',
+  'assets/capybara.webp','assets/raccoon.webp','assets/bison.webp','assets/park-wordmark.webp','assets/park-search-raccoon.webp',
+  'assets/park-map-card.webp','assets/park-visit-tickets.webp','assets/park-dock-raccoon.webp',
   'index.html','guide.webmanifest','visitor.css','map-app.css','map-layout.css','map-app-shell.js','places.js','map-projection.js',
   'park-map.js','map-data.js','guide-landscape.js','guide-offline.js','vendor/leaflet/leaflet.css',
   'vendor/leaflet/leaflet.js','vendor/maplibre/maplibre-gl.css','vendor/maplibre/maplibre-gl.js',
@@ -64,6 +65,10 @@ async function validResponse(response, validate) {
   return new Response(null, {status:503});
 }
 
+function imageResponse(response) {
+  return response?.ok && response.headers.get('content-type')?.startsWith('image/') ? response : undefined;
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
@@ -75,6 +80,14 @@ self.addEventListener('install', event => {
       const response = await validResponse(await fetch(url, {cache:'no-cache'}), validate);
       if (!response.ok) throw new Error('Invalid guide data: ' + path);
       await cache.put(url, response);
+    }));
+    const catalogue = await (await cache.match(new URL('catalogue.json', base))).json();
+    const photos = new Set(catalogue.map(animal => animal.thumbnail).filter(path =>
+      /^assets\/(?:species\/)?[a-z0-9_-]+\.webp$/i.test(path) && !shell.includes(path)));
+    await Promise.allSettled([...photos].map(async path => {
+      const url = new URL(path, base);
+      const photo = imageResponse(await fetch(url));
+      if (photo) await cache.put(url, photo);
     }));
     await self.skipWaiting();
   })());
@@ -180,8 +193,15 @@ self.addEventListener('fetch', event => {
     event.respondWith(saved.then(async copy => copy ?? await requestOnline(request, undefined, 8000) ?? Response.error()));
     return;
   }
+  if (isAnimalPhoto) {
+    const cachedPhoto = saved.then(imageResponse);
+    const network = cachedPhoto.then(copy => requestOnline(request, undefined, copy ? 1400 : 8000)).then(imageResponse);
+    event.waitUntil(network.then(response => refreshSavedCopy(request, response)).catch(() => {}));
+    event.respondWith(cachedPhoto.then(copy => copy ?? network).then(photo => photo ?? Response.error()));
+    return;
+  }
   const network = saved.then(copy => requestOnline(request, validate, copy ? 1400 : 8000));
-  if (validate || isAnimalPhoto) {
+  if (validate) {
     event.waitUntil(network.then(response => refreshSavedCopy(request, response)).catch(() => {}));
   }
   event.respondWith(network.then(async response => response?.ok ? response : await saved ?? response ?? Response.error()));

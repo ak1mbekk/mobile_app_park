@@ -10,59 +10,58 @@ async function activeTab(page, name) {
   await page.waitForFunction(() => {
     const selected = document.querySelector('.slide-tabs > [aria-current="page"]');
     const cursor = document.querySelector('.slide-tabs-cursor');
-    return !document.documentElement.hasAttribute('data-tab-crossing') && cursor && selected &&
-      Math.abs(cursor.getBoundingClientRect().left - selected.getBoundingClientRect().left) < 1;
+    return cursor && selected &&
+      Math.abs(cursor.getBoundingClientRect().left - selected.getBoundingClientRect().left) < 1 &&
+      getComputedStyle(selected.querySelector('.slide-tabs-icon'), '::before').content !== 'none';
   });
 }
 
 async function checkSlide(page, name, destination, reduced = false) {
   const target = page.locator('.slide-tabs > a').filter({hasText:name});
   assert.equal(await target.evaluate(link => getComputedStyle(link).webkitTapHighlightColor),'rgba(0, 0, 0, 0)');
-  const crossesDocuments = await target.evaluate(link => {
-    const nav = link.parentElement;
-    const cursor = nav.querySelector('.slide-tabs-cursor');
-    const selected = nav.querySelector('[aria-current="page"]');
-    const activeColor = getComputedStyle(selected).color;
-    const from = cursor.getBoundingClientRect().left;
-    const to = link.getBoundingClientRect().left;
+  const sameDocument = await target.evaluate(link => {
     sessionStorage.removeItem('checked-tab-motion');
-    sessionStorage.removeItem('checked-screen-motion');
-    const destination = new URL(link.href);
-    if (destination.pathname !== location.pathname || destination.search !== location.search) return true;
-    link.addEventListener('click', () => requestAnimationFrame(firstFrame => {
-      function sample(now) {
-        const x = cursor.getBoundingClientRect().left;
-        if (x > Math.min(from,to) + 1 && x < Math.max(from,to) - 1) {
-          const unique = getComputedStyle(link).color === activeColor && getComputedStyle(selected).color !== activeColor;
-          sessionStorage.setItem('checked-tab-motion',unique ? 'sliding' : 'duplicate highlight');
-        } else if (now - firstFrame < 400 && Math.abs(x-to) >= 1) {
-          requestAnimationFrame(sample);
-        }
-      }
-      sample(firstFrame);
-    }),{once:true});
-    return false;
+    sessionStorage.removeItem('checked-tab-screen');
+    const url = new URL(link.href);
+    if (url.pathname !== location.pathname || url.search !== location.search) return false;
+    link.addEventListener('click', () => requestAnimationFrame(() => {
+      const screen = document.querySelector('main > .screen.current');
+      const style = getComputedStyle(screen);
+      sessionStorage.setItem('checked-tab-screen', JSON.stringify({
+        route:screen.id, transform:style.transform, animation:style.animationName
+      }));
+    }), {once:true});
+    return true;
   });
   await target.tap();
   await page.waitForURL(destination);
+  if (sameDocument) {
+    await page.waitForFunction(() => sessionStorage.getItem('checked-tab-screen') !== null);
+    const frame = JSON.parse(await page.evaluate(() => sessionStorage.getItem('checked-tab-screen')));
+    assert.deepEqual(frame, {route:destination.split('#')[1], transform:'none', animation:'none'},
+      'The first frame after the tap must show the destination in its final position');
+  }
   await activeTab(page,name);
   if (!reduced) {
-    if (name === 'Карта') {
-      assert.equal(await page.locator('#map .map-mount').evaluate(el=>getComputedStyle(el).transform),'none');
-      assert.equal(await page.evaluate(() => sessionStorage.getItem('checked-screen-motion')),null);
-    } else {
-      await page.waitForFunction(() => sessionStorage.getItem('checked-screen-motion') !== null);
-      const points = JSON.parse(await page.evaluate(() => sessionStorage.getItem('checked-screen-motion')));
-      assert(points.length > 1 && Math.abs(points[0]) > Math.abs(points.at(-1)), 'The screen must move across rendered frames');
-    }
-    if (crossesDocuments) {
-      await page.waitForFunction(() => sessionStorage.getItem('checked-tab-motion') !== null);
-    }
+    await page.waitForFunction(() => sessionStorage.getItem('checked-tab-motion') !== null);
     assert.equal(await page.evaluate(() => sessionStorage.getItem('checked-tab-motion')),'sliding');
   } else {
-    assert.equal(await page.locator('html').getAttribute('data-tab-entering'),null);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.slide-tabs-cursor')).transitionProperty), 'none');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('checked-tab-motion')),null);
   }
+}
+
+async function checkRapidTaps(page) {
+  await page.goto(new URL('index.html#park',base).href);
+  const tabs = page.locator('.slide-tabs > a');
+  await tabs.filter({hasText:'Животные'}).tap();
+  await tabs.filter({hasText:'Профиль'}).tap();
+  await tabs.filter({hasText:'Главная'}).tap();
+  await activeTab(page,'Главная');
+  await page.goBack();
+  await activeTab(page,'Профиль');
+  await page.goBack();
+  await activeTab(page,'Животные');
 }
 
 async function checkFirstScreen(browser) {
@@ -93,20 +92,21 @@ async function checkFirstScreen(browser) {
             if (key === 'park-tab-entry') throw new DOMException('Storage disabled for navigation handoff','SecurityError');
             return save.call(this,key,value);
           };
-          document.addEventListener('animationstart', event => {
-            const indicator = event.animationName === 'guide-tab-cross-cursor';
-            if (!indicator && event.animationName !== 'guide-tab-enter') return;
-            const frames = [];
+          document.addEventListener('transitionrun', event => {
+            if (event.propertyName !== 'transform' || !event.target.matches('.slide-tabs-cursor')) return;
+            const nav = event.target.closest('.slide-tabs');
             function sample() {
-              const transform = getComputedStyle(event.target,indicator ? '::after' : null).transform;
-              const x = new DOMMatrixReadOnly(transform).m41;
-              if (x) frames.push(x);
-              if (frames.length >= 2 && Math.abs(frames[0] - x) > 1) {
-                const key = indicator ? 'checked-tab-motion' : 'checked-screen-motion';
-                const current = event.target.parentElement.querySelector('[aria-current="page"]');
-                const colorMatches = !indicator || getComputedStyle(current).color === getComputedStyle(event.target.parentElement).color;
-                sessionStorage.setItem(key,indicator ? (colorMatches ? 'sliding' : 'early highlight') : JSON.stringify(frames));
-              } else if (x) requestAnimationFrame(sample);
+              const isSelected = icon => getComputedStyle(icon, '::before').content !== 'none';
+              const selectedIcons = [...nav.querySelectorAll('.slide-tabs-icon')].filter(isSelected);
+              const [active] = nav.querySelectorAll('[aria-current="page"]');
+              if (selectedIcons.length !== 1 || !active?.contains(selectedIcons[0])) {
+                sessionStorage.setItem('checked-tab-motion','duplicate highlight');
+                return;
+              }
+              const x = event.target.getBoundingClientRect().left;
+              if (Math.abs(x - active.getBoundingClientRect().left) <= 1) return;
+              sessionStorage.setItem('checked-tab-motion','sliding');
+              requestAnimationFrame(sample);
             }
             sample();
           });
@@ -130,7 +130,9 @@ async function checkFirstScreen(browser) {
         await checkSlide(page,'Карта','**/map.html#map/1',reduced);
         await page.goBack();
         await activeTab(page,'Главная');
-        console.log(reduced ? 'Reduced motion and Back passed' : 'Slide transitions and Back passed');
+        await checkRapidTaps(page);
+        console.log(reduced ? 'Immediate screens, reduced motion, rapid taps and Back passed'
+          : 'Immediate screens, dock glide, rapid taps and Back passed');
       } finally {
         await page.close();
       }
