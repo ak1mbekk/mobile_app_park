@@ -44,42 +44,41 @@
     <button type="submit" aria-label="Искать"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-arrow"/></svg></button>
   </form>
 </div>
+<a class="z-map-primary" href="map.html#map/1" data-map-zone>
+  <img class="z-map-art" src="assets/park-map-card.webp" width="760" height="247" alt="">
+  <span><svg aria-hidden="true"><use href="#atlas-map"/></svg>Карта парка</span>
+</a>
 <nav class="z-actions" aria-label="Посещение парка">
-  <a class="z-map-primary" href="map.html#map/1" data-map-zone>
-    <img class="z-map-art" src="assets/park-map-card.webp" width="760" height="247" alt="">
-    <span><svg aria-hidden="true"><use href="#atlas-map"/></svg>Карта парка</span>
-    <svg class="z-map-arrow" aria-hidden="true"><use href="#z-arrow"/></svg>
-  </a>
   <div class="z-quick">
     <a href="#feed">
       <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-clock"/></svg>
       <span>Кормления</span>
-      <svg class="z-quick-arrow" aria-hidden="true"><use href="#z-arrow"/></svg>
     </a>
     <a href="#audio">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>
       <span>Аудиогид</span>
-      <svg class="z-quick-arrow" aria-hidden="true"><use href="#z-arrow"/></svg>
     </a>
   </div>
   <a class="z-visit-card" href="#visit" aria-labelledby="home-visit-title" aria-describedby="home-visit-description">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-ticket"/></svg>
     <span class="z-visit-copy">
       <strong id="home-visit-title">Спланировать визит</strong>
       <small id="home-visit-description">Билеты и информация для гостей</small>
     </span>
-    <img src="assets/park-visit-tickets.webp" width="256" height="157" alt="">
-    <span class="z-visit-arrow" aria-hidden="true"><svg><use href="#z-arrow"/></svg></span>
+    <span class="z-visit-tracks" aria-hidden="true"><span class="z-visit-trailing-track"></span></span>
   </a>
 </nav>
 <section class="z-residents" aria-labelledby="home-animals-title">
-<h2 id="home-animals-title">Наши друзья ждут вас</h2>
+<a class="z-gallery-skip" href="#park">К нижнему меню</a>
+<h2 id="home-animals-title">Обитатели парка</h2>
 <div class="z-gallery" id="home-animal-gallery"><div class="z-gallery-track">
   <a class="z-gallery-caracal" href="#species/karakal"><img src="assets/caracal.webp" alt="" loading="lazy" decoding="async"><strong>Каракал</strong></a>
   <a class="z-gallery-llama" href="#species/lama"><img src="assets/species/lama.webp" alt="" loading="lazy" decoding="async"><strong>Лама</strong></a>
   <a href="#animal"><img src="assets/capybara.webp" alt="" loading="lazy" decoding="async"><strong>Капибара</strong></a>
   <a class="z-gallery-raccoon" href="#species/enot-poloskun"><img src="assets/raccoon.webp" alt="" loading="lazy" decoding="async"><strong>Енот-полоскун</strong></a>
 </div></div></section>
-<address class="z-locality">Деревня Глинище · Барановичский район</address></div></section>
+<address class="z-locality">Деревня Глинище · Барановичский район</address>
+</div></section>
 <section class="screen visitor-screen" id="audio" aria-labelledby="audio-title">
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
     <symbol id="audio-play-icon" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
@@ -133,6 +132,11 @@
       <div class="species-copy">
         <h1 id="species-name" class="p-title" tabindex="-1">Карточка животного</h1>
         <p class="species-meta"><span id="species-group"></span><i id="species-latin" hidden></i></p>
+        <p id="species-description" class="species-description" hidden></p>
+        <dl id="species-facts" class="p-facts species-facts" hidden>
+          <div hidden><dt>Где обитает</dt><dd id="species-habitat"></dd></div>
+          <div hidden><dt>Питание</dt><dd id="species-diet"></dd></div>
+        </dl>
         <p id="species-location" hidden></p>
         <div class="species-actions guide-card-actions">
           <div id="species-listen" hidden></div>
@@ -141,9 +145,7 @@
             <span>На карте</span>
           </button>
         </div>
-        <p id="species-description" hidden></p>
         <div id="species-audio" class="guide-card-transcript"></div>
-        <a id="species-source" class="p-link" href="https://animal-park.by/galereya/" target="_blank" rel="noopener noreferrer">Подробнее на сайте парка ↗</a>
       </div>
     </div>
   </div>
@@ -152,15 +154,18 @@
 <button class="p-back" type="button" data-guide-back="animals" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
 <div class="p-animal-photo"><img loading="lazy" src="assets/capybara.webp" alt="Капибара крупным планом"></div>
 <p class="p-species">Hydrochoerus hydrochaeris</p><h1 class="p-title" id="p-animal-title">Капибара</h1>
-<p class="p-bio">Глаза и уши капибары расположены высоко. Во время плавания они остаются над водой, даже когда почти всё тело погружено.</p>
-<dl class="p-facts"><div><dt>Родина</dt><dd>Южная Америка</dd></div><div><dt>Масса тела</dt><dd>35–70 кг</dd></div></dl>
+<p id="capybara-description" class="species-description">Глаза и уши капибары расположены высоко. Во время плавания они остаются над водой, даже когда почти всё тело погружено.</p>
+<dl id="capybara-facts" class="p-facts species-facts">
+  <div><dt>Где обитает</dt><dd id="capybara-habitat">Южная Америка</dd></div>
+  <div><dt>Масса тела</dt><dd>35–70 кг</dd></div>
+  <div hidden><dt>Питание</dt><dd id="capybara-diet"></dd></div>
+</dl>
 <p class="p-location">Казачны мір</p>
 <div class="guide-card-actions">
   <div id="capybara-listen" hidden></div>
-  <button type="button" data-go="map/1/36"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atlas-map"/></svg><span>На карте</span></button>
+  <button type="button" data-go="map/1/36/animal/kapibara"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#atlas-map"/></svg><span>На карте</span></button>
 </div>
 <div id="capybara-audio" class="guide-card-transcript"></div>
-<a class="p-link" href="https://animal-park.by/galereya/kapibara.html" rel="noopener noreferrer" target="_blank">Карточка на сайте парка <svg viewBox="0 0 24 24" class="p-icon" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
 </div></section>
 <section class="screen visitor-screen" id="feed" aria-labelledby="p-feed-title">
   <div class="p-content">
@@ -222,7 +227,8 @@
 </section>
     <svg class="profile-icons" aria-hidden="true" width="0" height="0">
       <symbol id="profile-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.25"/><path d="M5 20v-1.5a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4V20Z"/></symbol>
-      <symbol id="profile-lock" viewBox="0 0 24 24"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 1 1 6 0v3m-3 4v2"/></symbol>
+      <symbol id="profile-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+      <symbol id="guide-external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
       <symbol id="z-phone" viewBox="0 0 24 24"><path d="M21 16.7v2.6a2 2 0 0 1-2.2 2 18.3 18.3 0 0 1-8-2.9 18 18 0 0 1-5.5-5.5 18.3 18.3 0 0 1-2.9-8A2 2 0 0 1 4.4 3H7a2 2 0 0 1 2 1.7l.5 2.6a2 2 0 0 1-.5 2l-1.1 1.1a14 14 0 0 0 5.7 5.7l1.1-1.1a2 2 0 0 1 2-.5l2.6.5a2 2 0 0 1 1.7 1.7Z"/></symbol>
     </svg>
 <section id="visit" class="screen visitor-screen" aria-labelledby="visit-plan-title">
@@ -232,10 +238,10 @@
       <h1 id="visit-plan-title" class="p-title">Спланировать визит</h1>
     </header>
     <nav class="visit-actions" aria-label="Информация о визите">
-      <a class="guide-link-row visit-tickets" href="https://animal-park.by/tickets/stranicza-biletov.html?clear_date=1">
+      <a class="guide-link-row visit-tickets" href="https://animal-park.by/tickets/stranicza-biletov.html?clear_date=1" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-ticket"/></svg>
-        <span>Купить билеты</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-arrow"/></svg>
+        <span>Купить билеты на сайте парка</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#guide-external"/></svg>
       </a>
       <ul class="guide-link-list" role="list">
         <li><a class="guide-link-row" href="#tours">
@@ -285,7 +291,7 @@
   <div class="p-content profile-content">
     <header class="guide-detail-header profile-header">
       <span class="guide-wordmark"><img src="assets/park-wordmark.webp" width="200" height="84" alt="Парк животных"></span>
-      <h1 id="profile-title" class="p-title">Профиль</h1>
+      <h1 id="profile-title" class="z-sr">Профиль</h1>
     </header>
     <section class="profile-offline" aria-labelledby="profile-offline-title">
       <div class="profile-offline-copy">
@@ -298,29 +304,25 @@
       </span>
       <button class="profile-offline-action" id="save-profile-guide" type="button" aria-describedby="profile-offline-status">Сохранить для прогулки</button>
     </section>
-    <ul class="guide-link-list" role="list">
-      <li><a class="guide-link-row" href="#sign-in">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-person"/></svg>
-        <span>Вход</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-arrow"/></svg>
-      </a></li>
-      <li><div class="guide-link-row" role="link" aria-disabled="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-ticket"/></svg>
-        <span>Мои билеты</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-lock"/></svg>
-      </div></li>
-    </ul>
+    <section class="profile-tickets" aria-labelledby="profile-tickets-title">
+      <h2 id="profile-tickets-title">Уже купили билет?</h2>
+      <p>На входе можно показать электронный билет с телефона. Если не можете найти билет после оплаты, свяжитесь с парком.</p>
+      <ul class="guide-link-list" role="list">
+        <li><a class="guide-link-row" href="mailto:support@animal-park.by">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-mail"/></svg>
+          <span>Написать в поддержку<small>support@animal-park.by</small></span>
+        </a></li>
+        <li><a class="guide-link-row" href="tel:+375293031717">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#z-phone"/></svg>
+          <span>Позвонить в парк<small>+375 29 303 17 17</small></span>
+        </a></li>
+      </ul>
+    </section>
+    <a class="profile-privacy" href="https://animal-park.by/privacy.pdf" target="_blank" rel="noopener noreferrer">
+      Политика конфиденциальности парка · PDF
+      <svg class="p-icon" aria-hidden="true"><use href="#guide-external"/></svg>
+    </a>
     <img class="dock-mascot" src="assets/park-dock-raccoon.webp" width="540" height="225" alt="">
-  </div>
-</section>
-<section id="sign-in" class="screen visitor-screen" aria-labelledby="sign-in-title">
-  <div class="p-content profile-content">
-    <header class="guide-detail-header">
-      <button class="p-back" type="button" data-guide-back="profile" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
-      <h1 id="sign-in-title" class="p-title">Вход</h1>
-    </header>
-    <p id="sign-in-status">Вход пока недоступен. Путеводитель открыт в гостевом режиме.</p>
-    <button class="sign-in-action" type="button" disabled aria-describedby="sign-in-status">Войти</button>
   </div>
 </section>
 <section id="visitor" class="screen visitor-screen" aria-labelledby="visit-title"><div class="p-content visitor-info">
@@ -416,7 +418,7 @@
     syncDockHeight();
     if ('ResizeObserver' in window) new ResizeObserver(syncDockHeight).observe(dock, {box:'border-box'});
     const tabByScreen = {species:'animals', animal:'animals', audio:'park',
-      visit:'park', tours:'park', feed:'park', visitor:'park', 'sign-in':'profile'};
+      visit:'park', tours:'park', feed:'park', visitor:'park'};
     const visitor = document.getElementById('visitor');
     const visitorHeading = visitor.querySelector('h1');
     const visitorOverview = visitor.querySelector('.visit-guide-list');
@@ -440,6 +442,10 @@
     }
 
     window.showGuideScreen = (route, subsection) => {
+      if (route === 'sign-in') {
+        history.replaceState(history.state, '', '#profile');
+        route = 'profile';
+      }
       const active = screens.find(screen => screen.id === route) || screens[0];
       if (active === visitor) showVisitorTopic(subsection);
       for (const screen of screens) screen.classList.toggle('current',screen === active);

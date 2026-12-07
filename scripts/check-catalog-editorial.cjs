@@ -3,10 +3,15 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const catalogue=require('../public/demo/catalogue.json');
+const facts=require('../public/demo/species-facts.json');
 const root=process.argv[2]||'http://127.0.0.1:8170/demo/index.html';
 const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editorial');
 
 (async()=>{
+  assert.deepEqual(Object.keys(facts).sort(),catalogue.map(entry=>entry.slug).sort());
+  for(const entry of catalogue){
+    assert.ok(facts[entry.slug].description.trim() && facts[entry.slug].diet.trim(),entry.slug);
+  }
   fs.mkdirSync(output,{recursive:true});
   const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXE||'C:/Program Files (x86)/Microsoft/EdgeCore/158.0.4370.33/msedge.exe'});
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
@@ -53,6 +58,10 @@ const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editoria
       await page.locator('#animals [data-go="species/enot-poloskun"]').click();
       await page.locator('#species.current').waitFor();
       await page.locator('#species-photo img').evaluate(image=>image.decode());
+      const description=page.locator('#species-description');
+      await description.waitFor();
+      assert.ok(await description.evaluate(element=>element.compareDocumentPosition(document.getElementById('species-location')) & Node.DOCUMENT_POSITION_FOLLOWING));
+      assert.equal(await page.locator('#species').getByRole('link',{name:/на сайте парка/i}).count(),0);
       await validate('species',width);
       await page.screenshot({path:path.join(output,`species-${theme}-${width}.png`)});
       await page.locator('#species .p-back').click();

@@ -1,6 +1,7 @@
 (() => {
   const preference = 'park-guide-theme';
   const root = document.documentElement;
+  const systemTheme = matchMedia('(prefers-color-scheme: dark)');
   const browserBar = document.querySelector('meta[name="theme-color"]');
   let toggle;
 
@@ -21,7 +22,12 @@
     if (changed) document.dispatchEvent(new Event('park-theme-change'));
   }
 
-  apply(savedTheme() === 'dark');
+  function applyPreference() {
+    const choice = savedTheme();
+    apply(choice === 'dark' || (choice !== 'light' && systemTheme.matches));
+  }
+  applyPreference();
+  systemTheme.addEventListener('change', applyPreference);
 
   document.addEventListener('DOMContentLoaded', () => {
     toggle = document.querySelector('.guide-theme-toggle');
@@ -35,9 +41,9 @@
   }, {once:true});
 
   window.addEventListener('storage', event => {
-    if (event.key === preference || event.key === null) apply(savedTheme() === 'dark');
+    if (event.key === preference || event.key === null) applyPreference();
   });
   window.addEventListener('pageshow', event => {
-    if (event.persisted) apply(savedTheme() === 'dark');
+    if (event.persisted) applyPreference();
   });
 })();

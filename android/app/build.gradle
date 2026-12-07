@@ -14,8 +14,12 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     if (visitor) {
         buildToolsVersion "36.0.0"
+        sourceSets.debug.manifest.srcFile 'src/visitor/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/visitor/AndroidManifest.xml'
     }
+    buildFeatures { buildConfig true }
     defaultConfig {
+        buildConfigField 'boolean', 'PARK_VISITOR_GUIDE', visitor.toString()
         applicationId "by.animalpark.mapmodule"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion

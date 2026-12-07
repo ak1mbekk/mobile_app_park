@@ -46,7 +46,7 @@ async function testResume(browser) {
     assert(await page.locator(profileSave + '[aria-busy="true"]').isDisabled());
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
-    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 8'}).waitFor(waiting);
+    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 9'}).waitFor(waiting);
     assert(await page.locator(profileSave).isDisabled());
     await page.goBack();
     await page.waitForURL(audioPage + '/2/7');
@@ -58,7 +58,7 @@ async function testResume(browser) {
     await context.setOffline(false);
     await page.locator(profileStatus + '[data-state="saved"]').waitFor({...waiting,state:'attached'});
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal']);
+      ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal','fallow-deer']);
     await page.locator('.z-dock a[href="#profile"]').click();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert(await page.locator(profileSave).isHidden());
@@ -91,7 +91,7 @@ async function testWeakConnection(browser) {
     });
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal']);
+      ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal','fallow-deer']);
 
     await page.reload();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
@@ -158,8 +158,8 @@ async function testCaracalPlayback(browser) {
     assert.doesNotMatch(await transcript.textContent(), /\u0301/);
     await playCaracal(page.locator('#species-listen'));
     await page.getByRole('button',{name:'На карте',exact:true}).click();
-    await page.locator('.place-info:visible').getByRole('heading',{name:'Каракал и сервал',exact:true}).waitFor(waiting);
-    assert.equal(new URL(page.url()).hash, '#map/1/40.2');
+    await page.locator('.place-info:visible').getByRole('heading',{name:'Каракал',exact:true}).waitFor(waiting);
+    assert.equal(new URL(page.url()).hash, '#map/1/40.2/animal/karakal');
     await playCaracal(await openCaracalOnMap());
 
     await page.goto(profilePage);

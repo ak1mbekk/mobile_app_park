@@ -73,14 +73,24 @@
 #species :is(.species-meta,#species-location) { margin:6px 0 0;color:var(--muted);font:400 14px/1.5 var(--zk-font); }
 #species .species-meta:has(#species-group:empty):has(#species-latin[hidden]) { display:none; }
 #species #species-group:not(:empty) + #species-latin::before { content:'·';margin-inline:8px; }
+#species #species-location { margin-top:16px; }
+:is(#species,#animal) .species-description {
+  margin:12px 0 0;max-width:60ch;color:var(--ink);font:400 1.0625rem/1.55 var(--zk-font);
+  overflow-wrap:anywhere;white-space:pre-line;
+}
+:is(#species,#animal) .species-facts {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px;max-width:60ch;margin:16px 0;
+}
+:is(#species,#animal) .species-facts[hidden] { display:none; }
+:is(#species,#animal) .species-facts dt { font:600 .875rem/1.4 var(--zk-font); }
+:is(#species,#animal) .species-facts dd { margin:2px 0 0;font:400 1rem/1.45 var(--zk-font);overflow-wrap:anywhere; }
 #species .species-actions { margin-top:16px;max-width:58ch; }
 #species .species-actions:has(#species-listen[hidden]):has(#species-place[hidden]) { display:none; }
-#species #species-description { margin:20px 0 0;font:400 1rem/1.6 var(--zk-font);color:var(--ink);max-width:58ch; }
 #species #species-audio:not(:empty) { max-width:58ch;margin-top:16px; }
-#species #species-source,
 #species #other-enclosures button { display:flex;align-items:center;min-height:44px;min-width:44px;margin:8px 0 0;padding:8px 0;font:500 14px/1.4 var(--zk-font);text-align:left; }
-#species #species-source { width:fit-content;color:var(--z-link);text-underline-offset:3px; }
 #species #other-enclosures button { width:100%;border-bottom:1px solid var(--line); }
+#species #other-enclosures button:has([data-location-evidence]) { display:grid;gap:4px; }
+#species [data-location-evidence] { color:var(--muted);font:400 .8125rem/1.35 var(--zk-font); }
 @media (hover:hover) {
   #animals .animalcard:hover { border-color:var(--green);background:var(--inset); }
 }

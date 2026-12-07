@@ -14,7 +14,7 @@ jobs:
   verify-publication:
     name: Rust and ZooKeeper publication
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,8 +30,22 @@ jobs:
           "$RUNNER_TEMP/park-guide-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Check visitor publication and offline fallback
         run: |
-          PLAYWRIGHT_MODULE="$RUNNER_TEMP/park-guide-browser/node_modules/playwright" \
-            node scripts/check-guide-publication.cjs ./server/target/debug/park-guide-server
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/park-guide-browser/node_modules/playwright"
+          node --test scripts/check-guide-cache.cjs scripts/check-feeding-model.cjs scripts/check-guide-php-client.cjs
+          node scripts/check-guide-publication.cjs ./server/target/debug/park-guide-server
+          node scripts/check-guide-php-catalogue.cjs ./server/target/debug/park-guide-server
+          node scripts/check-guide-species-locations.cjs
+      - name: Check guest journeys on the local server
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/park-guide-browser/node_modules/playwright"
+          ./server/target/debug/park-guide-server &
+          guide_pid=$!
+          trap 'kill "$guide_pid" 2>/dev/null || true' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8170/api/health
+          node scripts/check-guest-navigation.cjs
+          node scripts/check-slide-tabs.cjs
+          node scripts/check-guide-downloads.cjs http://127.0.0.1:8170/demo/
+          node scripts/check-catalog-return.cjs http://127.0.0.1:8170/demo/index.html "$RUNNER_TEMP/catalog-return"
 
   verify-apk:
     runs-on: ubuntu-24.04

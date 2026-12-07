@@ -6,6 +6,8 @@
     show();
   });
   let lastView;
+  const usesSpeciesCapybara = () => window.parkGuideData.live ||
+    Object.hasOwn(window.parkGuideData.speciesLocations ?? {}, 'kapibara');
   function syncMapLinks() {
     let zone;
     try { zone = localStorage.getItem('park-map-zone'); } catch {}
@@ -17,7 +19,7 @@
 
   function show() {
     const [route, subsection] = location.hash.slice(1).split('/');
-    if (route === 'animal' && window.parkGuideData.live) {
+    if (route === 'animal' && usesSpeciesCapybara()) {
       window.conceptReplace('species/kapibara');
       return;
     }
@@ -68,10 +70,11 @@
   window.addEventListener('hashchange', show);
   window.addEventListener('pageshow', syncMapLinks);
   syncMapLinks();
-  const redirectPublishedCapybara = source => {
-    if (source && location.hash === '#animal') show();
+  const redirectPublishedCapybara = () => {
+    if (usesSpeciesCapybara() && location.hash === '#animal') show();
   };
   window.parkGuideData.ready.then(redirectPublishedCapybara);
   window.parkGuideData.subscribe(redirectPublishedCapybara);
+  document.addEventListener('parkspecieslocationschanged', redirectPublishedCapybara);
   show();
 })();

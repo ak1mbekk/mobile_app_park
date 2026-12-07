@@ -5,6 +5,19 @@
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const pixelsPerSecond = 24;
   const photoPreloadDistance = 600;
+  const shortCaptions = new Map([
+    ['Карликовая домашняя свинья (минипиг)', 'Минипиг'],
+    ['Водяной Буйвол (Азиатский)', 'Водяной буйвол'],
+    ['Дикая смеющаяся горлица', 'Смеющаяся горлица'],
+    ['Синий Ушастый Фазан', 'Ушастый фазан'],
+    ['Розовощекие неразлучники', 'Розовощёкий неразлучник'],
+    ['Ожереловый попугай Кра́мера', 'Попугай Кра́мера'],
+    ['Вьетнамская веслобрюхая свинья', 'Вьетнамская свинья'],
+    ['Гигантская летучая лисица (Калонг)', 'Калонг'],
+    ['Большой рыжий кенгуру', 'Рыжий кенгуру'],
+    ['Двухцветная белка (двухцветная ратуфа)', 'Двухцветная белка'],
+    ['Бельгийская голубая порода (Блан-Блю-Бельж)', 'Бельгийская голубая'],
+  ]);
   // Warm photos well before they enter the clipped, moving strip.
   const nearbyPhotos = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) {
@@ -46,7 +59,12 @@
     image.loading = 'lazy';
     image.decoding = 'async';
     image.src = animal.thumbnail;
-    caption.textContent = animal.name;
+    caption.textContent = shortCaptions.get(animal.name) ?? animal.name;
+    if (caption.textContent !== animal.name) {
+      const nameIncludesCaption = animal.name.toLowerCase().includes(caption.textContent.toLowerCase());
+      const accessibleName = nameIncludesCaption ? animal.name : `${caption.textContent} — ${animal.name}`;
+      card.setAttribute('aria-label', accessibleName);
+    }
     card.append(image, caption);
     return card;
   }
@@ -153,6 +171,12 @@
     if (focused && previous) previous.focus({preventScroll:true});
   }
 
+  section.querySelector('.z-gallery-skip')?.addEventListener('click', event => {
+    const homeTab = document.querySelector('.z-dock a[href="#park"]');
+    if (!homeTab) return;
+    event.preventDefault();
+    homeTab.focus();
+  });
   viewport.addEventListener('focusin', event => {
     if (!copies.length || !event.target.matches('a:focus-visible')) return;
     browsingWithKeyboard = true;

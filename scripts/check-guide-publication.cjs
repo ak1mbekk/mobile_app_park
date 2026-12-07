@@ -157,13 +157,13 @@ async function checkNavigationRefresh(browser, base, publication) {
     await heading(snapshot.places[0].name).waitFor();
 
     const start = [250,1350], finish = [400,1350], moved = [400,1400], bend = [250,1400];
-    const [startGeo,finishGeo,movedGeo,bendGeo] = await page.evaluate(points => {
+    const [startGeo,finishGeo,movedGeo,bendGeo,forestGeo] = await page.evaluate(points => {
       const alignment = window.parkGuideData.current.mapAlignment;
       return points.map(pixel => {
         const {lng,lat} = parkProjection.crs.pointToLatLng(parkProjection.toWorld(alignment,...pixel),16);
         return [lng,lat];
       });
-    }, [start,finish,moved,bend]);
+    }, [start,finish,moved,bend,[1056,2178]]);
     const refresh = async (name, edit) => {
       snapshot = structuredClone(snapshot);
       snapshot.places[0].name = name;
@@ -235,8 +235,106 @@ async function checkNavigationRefresh(browser, base, publication) {
     await finishAction.waitFor();
     assert.equal(await distance(),movedDistance);
     assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:1,stop:1});
+
+    snapshot = structuredClone(snapshot);
+    snapshot.places[0].species = [];
+    snapshot.places.push(
+      {zone:1,id:'unmapped-candidate',name:'Вольер без отметки',species:['karakal']},
+      {zone:1,id:'new-enclosure',name:'Вольер № 601',geo:finishGeo,species:['karakal']}
+    );
+    await page.evaluate(() => window.parkGuideData.refresh());
+    await page.waitForURL('**/map.html#map/1/new-enclosure/animal/karakal');
+    await heading(snapshot.animals[0].name).waitFor();
+    await page.locator('.map-walk-moved:visible').waitFor();
+    assert(await distance() > movedDistance);
+    assert.equal(await page.locator('.map-walk-origin strong').textContent(),'Начало прогулки');
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:1,stop:1});
+
+    await page.getByRole('button',{name:/Откуда Начало прогулки/}).click();
+    await picker.getByRole('button',{name:'Моё местоположение',exact:true}).click();
+    await page.evaluate(geo => window.moveVisitor(geo),startGeo);
+    await finishAction.waitFor();
+    const newDistance = await distance();
+    const newLine = await routeLine.getAttribute('d');
+
+    snapshot = structuredClone(snapshot);
+    snapshot.places.find(place=>place.id === 'new-enclosure').species = [];
+    snapshot.places.find(place=>place.id === 'unmapped-candidate').species = [];
+    snapshot.places[0].species = ['karakal'];
+    await page.evaluate(() => window.parkGuideData.refresh());
+    await page.waitForURL('**/map.html#map/1/40.2/animal/karakal');
+    await page.locator('.map-walk-moved:visible').waitFor();
+    assert(await distance() < newDistance);
+    assert.notEqual(await routeLine.getAttribute('d'),newLine);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:2,stop:1});
+
+    snapshot = structuredClone(snapshot);
+    snapshot.places[0].species = [];
+    snapshot.places.push(
+      {zone:1,id:'exit',name:'Выход из парка',geo:bendGeo,service:'Выход'},
+      {zone:2,id:'forest-enclosure',name:'Вольер в лесной зоне',geo:forestGeo,species:['karakal']}
+    );
+    snapshot.visitorPaths.paths.push({zone:2,id:'forest-walk',status:'open',name:'Тропа в лесной зоне',points:[[1050,2150],[1056,2178]]});
+    await page.evaluate(() => window.parkGuideData.refresh());
+    await page.waitForURL('**/map.html#map/1/exit');
+    await page.getByText(/^До выхода · \d+ м$/).waitFor();
+    await page.locator('.map-walk-moved:visible').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:2,stop:1});
+    await page.evaluate(geo => window.moveVisitor(geo),bendGeo);
+    await page.getByText('Вы у выхода.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.map-walk-onward').getAttribute('href'),'#map/1/directions/to/forest-enclosure/animal/karakal');
+
+    snapshot = structuredClone(snapshot);
+    snapshot.places.find(place=>place.id === 'forest-enclosure').species = [];
+    await page.evaluate(() => window.parkGuideData.refresh());
+    await page.getByText('Местоположение животного уточняется.',{exact:true}).waitFor();
+    assert.equal(await routeLine.count(),0);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:2,stop:2});
+
+    snapshot = structuredClone(snapshot);
+    snapshot.animals.push({slug:'serval',name:'Сервал',category:'Млекопитающие'});
+    snapshot.places[0].species = ['karakal','serval'];
+    await page.evaluate(() => window.parkGuideData.refresh());
+    await heading(snapshot.animals[0].name).waitFor();
+    assert.equal(await routeLine.count(),0);
+    await page.goto(base + '/demo/map.html#map/1/40.2');
+    await heading(snapshot.places[0].name).waitFor();
+    await page.getByRole('button',{name:'Проложить маршрут'}).click();
+    const choices = page.getByRole('group',{name:'Выберите животное'});
+    await choices.getByRole('button',{name:snapshot.animals[0].name,exact:true}).click();
+    await page.waitForURL('**/map.html#map/1/40.2/animal/karakal');
+    await heading(snapshot.animals[0].name).waitFor();
+    const chooseOrigin = page.getByRole('button',{name:/Откуда Моё местоположение/});
+    await chooseOrigin.waitFor();
+    assert.equal(await routeLine.count(),0);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:2,stop:2});
+
+    await chooseOrigin.click();
+    await picker.getByRole('searchbox').fill('Начало прогулки');
+    await picker.getByRole('button',{name:'Начало прогулки',exact:true}).click();
+    await finishAction.waitFor();
+    assert.equal(await routeLine.count(),1);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:2,stop:2});
+
+    await page.getByRole('button',{name:/Откуда Начало прогулки/}).click();
+    await picker.getByRole('button',{name:'Моё местоположение',exact:true}).click();
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:3,stop:2});
+    await page.evaluate(geo => window.moveVisitor(geo),startGeo);
+    await finishAction.waitFor();
+    assert.equal(await routeLine.count(),1);
+
+    snapshot = structuredClone(snapshot);
+    snapshot.places[0].species = ['serval'];
+    snapshot.places.push({zone:1,id:'enclosure-without-position',name:'Вольер № 602',species:['karakal']});
+    await page.evaluate(() => window.parkGuideData.refresh());
+    await page.waitForURL('**/map.html#map/1/enclosure-without-position/animal/karakal');
+    await heading(snapshot.animals[0].name).waitFor();
+    await page.getByText('Известна зона. Точное место пока не подтверждено.',{exact:true}).waitFor();
+    assert.equal(await routeLine.count(),0);
+    assert.equal(await finishAction.count(),0);
+    assert.deepEqual(await page.evaluate(() => window.locationCalls),{start:3,stop:3});
     assert.deepEqual(errors,[]);
-    console.log('Live map publication preserves the active GPS route and recalculates GPS and manual routes when walking data changes.');
+    console.log('Animal routes recalculate on publication changes, stop when the location is unknown, and support manual starts without GPS.');
   } finally {
     await context.close();
   }
@@ -336,7 +434,8 @@ async function checkNavigationRefresh(browser, base, publication) {
     await page.getByRole('heading',{name:'Каракал из выгрузки',exact:true}).waitFor();
     await page.getByText('Описание из ZooKeeper.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'На карте',exact:true}).click();
-    await page.locator('.place-info').getByRole('heading',{name:'Вольер из выгрузки',exact:true}).waitFor();
+    await page.waitForURL('**/map.html#map/1/40.2/animal/karakal');
+    await page.locator('.place-info').getByRole('heading',{name:'Каракал из выгрузки',exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(() => window.parkGuide.places[0].geo),location);
     await page.goto(base + '/demo/map.html?edit=1#map/1/40.2');
     await page.locator('.place-info').getByRole('heading',{name:'Вольер из выгрузки',exact:true}).waitFor();
@@ -425,7 +524,7 @@ async function checkNavigationRefresh(browser, base, publication) {
     await page.goto(base + '/demo/index.html#species/karakal');
     await page.getByRole('heading',{name:'Каракал из обновления',exact:true}).waitFor();
     await page.getByRole('button',{name:'На карте',exact:true}).click();
-    await page.locator('.place-info').getByRole('heading',{name:'Вольер из обновления',exact:true}).waitFor();
+    await page.locator('.place-info').getByRole('heading',{name:'Каракал из обновления',exact:true}).waitFor();
     assert.deepEqual(upstreamRequests,[]);
     assert.deepEqual(requestsWithApiKey,[]);
     console.log('ZooKeeper contract, WebView CORS, live refresh, HTTP failure, stalled response body and offline snapshot passed.');

@@ -8,8 +8,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const [target = 'web', ...options] = process.argv.slice(2);
 const offline = options.includes('--offline');
 const release = options.includes('--release');
-assert(['web', 'android', 'ios'].includes(target) && options.every(option => ['--offline', '--release'].includes(option))
-  && (target === 'android' || options.length === 0), 'Usage: build-visitor.mjs web|android|ios [--offline] [--release]');
+const bundle = options.includes('--bundle');
+assert(['web', 'android', 'ios'].includes(target) && options.every(option => ['--offline', '--release', '--bundle'].includes(option))
+  && (target === 'android' || options.length === 0) && (!bundle || release),
+  'Usage: build-visitor.mjs web|android|ios [--offline] [--release [--bundle]]');
 
 function visitorConfig() {
   if (target === 'web') return {mode:'web'};
@@ -95,13 +97,23 @@ function buildAndroid() {
     ? ['-jar', join(process.env.PARK_GUIDE_GRADLE_HOME, 'lib', 'gradle-gradle-cli-main-8.14.3.jar')]
     : ['-cp', 'gradle/wrapper/gradle-wrapper.jar', 'org.gradle.wrapper.GradleWrapperMain'];
   const variant = release ? 'release' : 'debug';
-  const task = release ? ':app:assembleRelease' : ':app:assembleDebug';
+  const task = bundle ? ':app:bundleRelease' : release ? ':app:assembleRelease' : ':app:assembleDebug';
   run(java, [...gradle, task, '-PparkVisitorBuild', '--console=plain',
     ...(release ? ['-PparkVisitorRelease'] : []), ...(offline ? ['--offline'] : []),
     ...(requestedVersionCode === undefined ? [] : [`-PparkVisitorVersionCode=${requestedVersionCode}`]),
     ...(windows ? ['-Pandroid.overridePathCheck=true'] : []),
   ], android);
 
+  const artifacts = join(root, 'release', 'android');
+  if (bundle) {
+    const archive = join(android, 'app', 'build', 'outputs', 'bundle', 'release', 'app-release.aab');
+    run(java, [join(root, 'scripts', 'VerifyVisitorAssets.java'), archive, web]);
+    mkdirSync(artifacts, {recursive:true});
+    const result = join(artifacts, `AnimalPark-3.0.0-play-r${requestedVersionCode}.aab`);
+    copyFileSync(archive, result);
+    console.log(result);
+    return;
+  }
   const built = join(android, 'app', 'build', 'outputs', 'apk', variant);
   const {applicationId, elements} = JSON.parse(readFileSync(join(built, 'output-metadata.json'), 'utf8'));
   assert.equal(applicationId, release ? 'by.animalpark.mapmodule' : 'by.animalpark.mapmodule.preview');
@@ -114,7 +126,6 @@ function buildAndroid() {
   assert(manifest.includes(`name='${applicationId}' versionCode='${versionCode}' versionName='${versionName}'`));
   run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', '--print-certs', apk]);
   run(java, [join(root, 'scripts', 'VerifyVisitorAssets.java'), apk, web]);
-  const artifacts = join(root, 'release', 'android');
   mkdirSync(artifacts, {recursive:true});
   const name = release ? `AnimalPark-${versionName}-pilot-r${versionCode}` : `AnimalPark-3.0-test-r${versionCode}`;
   const result = join(artifacts, `${name}${config.mode === 'api' ? '-api' : ''}.apk`);

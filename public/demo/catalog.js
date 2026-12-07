@@ -6,6 +6,12 @@
   const searchToggle=document.getElementById('catalog-search-toggle');
   const empty = document.getElementById('animalEmpty');
   const classes = document.getElementById('animalClasses');
+  const speciesScreen = document.getElementById('species');
+  const capybaraScreen = document.getElementById('animal');
+  const capybaraFallback = {
+    description:document.getElementById('capybara-description').textContent.trim(),
+    habitat:document.getElementById('capybara-habitat').textContent.trim(),
+  };
   const groupOrder = ['Млекопитающие','Птицы','Другие'];
   const featuredSlugs = ['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
   const groupOfCategory = new Map([
@@ -18,6 +24,7 @@
   const list = window.createParkCatalogWindow(grid, makeCard);
   let catalogRequest;
   let catalogueLoaded = false;
+  let facts, factsRequest;
   window.parkGuide.speciesName=slug=>bySlug.get(slug)?.name;
   window.parkGuide.speciesPhoto=slug=>bySlug.get(slug)?.thumbnail;
   let entries = [...grid.querySelectorAll('.animalcard')].map(fallbackCard => {
@@ -99,54 +106,124 @@
       saveSelection();
     }
   });
+  const detailEntry = () => bySlug.get(location.hash.slice('#species/'.length));
+  const cleanText = value => typeof value === 'string' ? value.trim() : '';
+
+  function writeFacts(prefix, entry, fallback = {}) {
+    const stored = entry && facts && Object.hasOwn(facts, entry.slug) ? facts[entry.slug] : {};
+    const description = document.getElementById(prefix + '-description');
+    description.textContent = cleanText(entry?.description) || cleanText(stored.description) || fallback.description || '';
+    description.hidden = !description.textContent;
+    let hasFacts = prefix === 'capybara'; // The capybara card always includes its local body-mass fact.
+    for (const field of ['habitat','diet']) {
+      const value = document.getElementById(prefix + '-' + field);
+      value.textContent = cleanText(stored[field]) || fallback[field] || '';
+      value.parentElement.hidden = !value.textContent;
+      hasFacts ||= Boolean(value.textContent);
+    }
+    document.getElementById(prefix + '-facts').hidden = !hasFacts;
+  }
+
+  function showCapybaraFacts() {
+    if (window.parkGuideData.live) return;
+    writeFacts('capybara', bySlug.get('kapibara') || {slug:'kapibara'}, capybaraFallback);
+    loadSpeciesFacts();
+  }
+
+  function loadSpeciesFacts() {
+    if (facts || factsRequest || location.protocol === 'file:') return;
+    factsRequest = fetch('species-facts.json').then(response => {
+      if (!response.ok) throw Error('Species facts unavailable');
+      return response.json();
+    }).then(data => {
+      if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length ||
+        !Object.values(data).every(row => cleanText(row?.description))) throw Error('Invalid species facts');
+      facts = data;
+      if (speciesScreen.classList.contains('current')) writeFacts('species', detailEntry());
+      if (capybaraScreen.classList.contains('current')) showCapybaraFacts();
+    }).catch(() => {}).finally(() => { factsRequest = null; });
+  }
+
   function detail(loading = false) {
-    const entry = bySlug.get(location.hash.slice('#species/'.length));
+    const entry = detailEntry();
     const photo = document.getElementById('species-photo');
     document.getElementById('species-name').textContent = entry?.name || (loading ? 'Загружаем карточку…' : 'Карточка недоступна');
     if (entry) document.title = entry.name + ' · Парк животных';
     document.getElementById('species-group').textContent = entry?.category || '';
     document.getElementById('species-latin').textContent = entry?.scientific || '';
     document.getElementById('species-latin').hidden=!entry?.scientific;
-    const description=document.getElementById('species-description');
-    description.textContent=entry?.description || '';
-    description.hidden=!entry?.description;
-    document.getElementById('species-source').href = entry?.url || 'https://animal-park.by/galereya/';
+    writeFacts('species', entry);
+    if (entry) loadSpeciesFacts();
     const narration = document.getElementById('species-audio');
     const listenHost = document.getElementById('species-listen');
     narration.replaceChildren();
     listenHost.replaceChildren();
     listenHost.hidden = true;
     if (entry) window.parkAudioGuide?.addToCard([entry.slug], narration, {listenHost});
-    const mapLink=document.getElementById('species-place');
-    const locations=window.parkGuide.places.filter(p=>entry && p.species?.includes(entry.slug));
-    const singlePlace = locations.length === 1 ? locations[0] : null;
-    const placeNote=document.getElementById('species-location');
-    const guide = window.parkGuide;
-    placeNote.textContent = singlePlace
-      ? guide.zones[singlePlace.zone].name
-      : locations.length ? 'Места на карте парка' : '';
-    placeNote.hidden=!locations.length;
-    const group=document.getElementById('other-enclosures');
-    group?.remove();
-    mapLink.hidden = !singlePlace;
-    if (singlePlace) mapLink.dataset.go = `map/${singlePlace.zone}/${singlePlace.id}`;
-    if(locations.length>1){
-      const list=document.createElement('div');list.id='other-enclosures';
-      for(const p of locations){
-        const link=document.createElement('button');link.className='p-link';link.type='button';
-        const zone = guide.zones[p.zone].name;
-        const landmark = p.name !== entry.name && !/^Вольер\s*№/i.test(p.name) ? ' · ' + p.name : '';
-        link.textContent=zone+landmark+' →';
-        link.dataset.go='map/'+p.zone+'/'+p.id;list.append(link);
-      }
-      mapLink.parentElement.after(list);
-    }
+    renderLocations(entry);
     photo.hidden = !entry?.thumbnail;
     if(entry?.thumbnail){
       const portrait = photo.firstElementChild || new Image();
       portrait.onerror = () => { photo.hidden = true; portrait.remove(); };
       if(portrait.getAttribute('src') !== entry.thumbnail) portrait.src = entry.thumbnail;
       if(!portrait.parentElement){portrait.alt = ''; photo.append(portrait);}
+    }
+  }
+
+  function renderLocations(entry) {
+    const mapLink=document.getElementById('species-place');
+    const guide = window.parkGuide;
+    const locations=guide.places.filter(p=>entry && p.species?.includes(entry.slug));
+    const singlePlace = locations.length === 1 ? locations[0] : null;
+    const placeNote=document.getElementById('species-location');
+    const source = window.parkGuideData;
+    const published = source.speciesLocations;
+    const partial = entry && Object.hasOwn(source.observedSpeciesLocations ?? {},entry.slug);
+    const fromParkPlan = entry && !partial && ((published && !Object.hasOwn(published,entry.slug)) || source.speciesLocationsStatus === 'expired');
+    const lastSaved = entry && Object.hasOwn(published ?? {},entry.slug) && source.speciesLocationsStatus === 'last-saved';
+    const noPosition = entry && Array.isArray(published?.[entry.slug]) && !published[entry.slug].length;
+    if (singlePlace) {
+      const evidence = guide.locationEvidence(singlePlace,entry.slug);
+      placeNote.textContent = guide.zones[singlePlace.zone].name;
+      if (evidence) placeNote.textContent += ' · ' + guide.evidenceLabels[evidence].toLocaleLowerCase('ru');
+      else if (fromParkPlan) placeNote.textContent += ' · по схеме парка';
+      else if (lastSaved) placeNote.textContent += ' · сохранённое место';
+    } else placeNote.textContent = locations.length
+      ? (fromParkPlan ? 'Места по схеме парка' : lastSaved ? 'Последние сохранённые места' : 'Места на карте парка')
+      : noPosition ? 'Место на карте уточняется.' : '';
+    placeNote.hidden=!placeNote.textContent;
+    const group=document.getElementById('other-enclosures');
+    const focused = document.activeElement;
+    const focusedRoute = (focused === mapLink || group?.contains(focused)) && focused.dataset.go;
+    group?.remove();
+    mapLink.hidden = !singlePlace;
+    const actions = [];
+    if (singlePlace) {
+      mapLink.dataset.go = `map/${singlePlace.zone}/${singlePlace.id}/animal/${entry.slug}`;
+      actions.push(mapLink);
+    } else delete mapLink.dataset.go;
+    if(locations.length>1){
+      const list=document.createElement('div');list.id='other-enclosures';
+      for(const p of locations){
+        const link=document.createElement('button');link.className='p-link';link.type='button';
+        const zone = guide.zones[p.zone].name;
+        const landmark = p.name !== entry.name ? p.name : guide.locationLabel(p);
+        link.textContent=zone+' · '+landmark+'\u00a0→';
+        const evidence = guide.locationEvidence(p,entry.slug);
+        if (evidence) {
+          const caption = document.createElement('small');
+          caption.dataset.locationEvidence = evidence;
+          caption.textContent = guide.evidenceLabels[evidence];
+          link.append(caption);
+        }
+        link.dataset.go=`map/${p.zone}/${p.id}/animal/${entry.slug}`;list.append(link);
+        actions.push(link);
+      }
+      mapLink.parentElement.after(list);
+    }
+    if (focusedRoute) {
+      const replacement = actions.find(action => action.dataset.go === focusedRoute);
+      (replacement || document.getElementById('species-name')).focus({preventScroll:true});
     }
   }
   function indexAnimal(animal) {
@@ -198,8 +275,7 @@
   if(location.hash==='#animals')restoreSelection();
   updateGroups();
   filter();
-  function applyCatalogue(data) {
-    bySlug.clear();
+  function indexLocations() {
     zonesBySpecies.clear();
     const guide = window.parkGuide;
     for (const place of guide.places) {
@@ -209,6 +285,11 @@
         zonesBySpecies.get(slug).add(guide.zones[place.zone].name);
       }
     }
+  }
+
+  function applyCatalogue(data) {
+    bySlug.clear();
+    indexLocations();
     for (const entry of data) bySlug.set(entry.slug, entry);
     const rest = [...bySlug.values()].filter(entry => !featuredSlugs.includes(entry.slug))
       .sort((a,b) => a.name.localeCompare(b.name,'ru'));
@@ -218,7 +299,8 @@
     updateGroups();
     filter();
     restoreFocus();
-    if (document.getElementById('species').classList.contains('current')) detail();
+    if (speciesScreen.classList.contains('current')) detail();
+    if (capybaraScreen.classList.contains('current')) showCapybaraFacts();
     document.dispatchEvent(new CustomEvent('parkcatalogready',{detail:[...bySlug.values()]}));
   }
   async function loadCatalog() {
@@ -230,7 +312,7 @@
       applyCatalogue(data);
     } catch {
       if (window.parkGuideData.current === false) applyCatalogue([]);
-      else if (document.getElementById('species').classList.contains('current')) detail();
+      else if (speciesScreen.classList.contains('current')) detail();
       catalogRequest = null;
     }
     if (section.classList.contains('current')) restoreFocus();
@@ -240,20 +322,32 @@
     else if (source === false) applyCatalogue([]);
     else catalogRequest = loadCatalog();
   });
+  document.addEventListener('parkcataloguechanged', () => { catalogRequest = loadCatalog(); });
+  document.addEventListener('parkspecieslocationschanged', () => {
+    if (!catalogueLoaded) return;
+    indexLocations();
+    if (section.classList.contains('current')) filter();
+    if (speciesScreen.classList.contains('current')) renderLocations(detailEntry());
+  });
+  window.addEventListener('online', () => {
+    if (speciesScreen.classList.contains('current') && detailEntry()) loadSpeciesFacts();
+    if (capybaraScreen.classList.contains('current')) showCapybaraFacts();
+  });
   document.addEventListener('conceptscreen', event => {
     const screen = event.detail;
     if (screen !== 'animals') {
       focusPending = false;
       list.hide();
     }
-    if (!['park','animals','species','map','feed'].includes(screen)) return;
+    if (!['park','animals','species','animal','map','feed'].includes(screen)) return;
     const canLoad = location.protocol !== 'file:';
     if (screen === 'species') {
       detail(canLoad && !bySlug.size);
       requestAnimationFrame(()=>{
-        if(document.getElementById('species').classList.contains('current'))document.getElementById('species-name').focus({preventScroll:true});
+        if(speciesScreen.classList.contains('current'))document.getElementById('species-name').focus({preventScroll:true});
       });
     }
+    if (screen === 'animal') showCapybaraFacts();
     if (screen === 'animals') {
       restoreSelection();
       filter();

@@ -1,6 +1,6 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide111';
+const cacheName = 'animal-park-map:zoo-guide128';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
@@ -9,7 +9,7 @@ const shell = [
   'assets/species/bactrian-camel.jpg','assets/species/lamancha-goat.jpg',
   'assets/species/evropeyskaya-lan.webp','assets/species/vatusi.webp','assets/lemur.webp','assets/tamarin.webp',
   'map.html','guide-ui.css','assets/caracal.webp','assets/species/filin.webp','assets/species/lama.webp','base.css','park-home.css','park-home.js','home-gallery.js','guide-history.js','guide-tab-motion.js','park-schedule.js','feeding-model.js','catalog-window.js','catalog.js','feedings.js','feedings.css',
-  'feeding-programme.json','catalogue.json','vendor/park-menu/menu.css','guide-shell.css','catalog-editorial.css',
+  'feeding-programme.json','catalogue.json','species-facts.json','map-resident-species.json','vendor/park-menu/menu.css','guide-shell.css','catalog-editorial.css',
   'assets/species/kinkazhu.webp','assets/species/belyij-aist.webp','assets/species/indijskij-dikobraz.webp',
   'assets/species/nosuxa.webp','assets/species/surikatyi.webp',
   'assets/capybara.webp','assets/raccoon.webp','assets/bison.webp','assets/park-wordmark.webp','assets/park-search-raccoon.webp',
@@ -37,8 +37,13 @@ const isSchedule = rows => Array.isArray(rows) && new Set(rows.map(row => row?.i
     isTime(row.start) && (row.end === undefined || (isTime(row.end) && row.end > row.start)) &&
     (row.status === undefined || ['published','cancelled'].includes(row.status)));
 const guideData = {
+  'map-resident-species.json': data => isRecord(data) && Object.values(data).every(row =>
+    isRecord(row) && isText(row.name) && (row.photo === undefined || /^assets\/species\/[\w.-]+\.(?:jpg|webp|png)$/.test(row.photo))),
   'catalogue.json': data => Array.isArray(data) && data.length > 0 &&
     data.every(item => isText(item?.slug) && isText(item.name) && isText(item.category)),
+  'species-facts.json': data => isRecord(data) && Object.keys(data).length > 0 &&
+    Object.entries(data).every(([slug, facts]) => isText(slug) && isRecord(facts) && isText(facts.description) &&
+      (facts.habitat === undefined || isText(facts.habitat)) && (facts.diet === undefined || isText(facts.diet))),
   'feeding-programme.json': data => isDate(data?.verifiedOn) && isSchedule(data.daily) &&
     isRecord(data.byDate) && Object.entries(data.byDate).every(([date, rows]) => isDate(date) && isSchedule(rows)),
   'map-alignment.json': data => data?.raster === 'enclosures-2064x2369' && isRevision(data) &&

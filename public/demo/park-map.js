@@ -1,9 +1,9 @@
-import { loadMapData, loadMapTerrain, mapPlaces, terrainUrl } from './map-data.js';
+import { loadEnclosureOutlines, loadMapData, loadMapTerrain, mapPlaces, terrainUrl } from './map-data.js';
 import { contains, width, height } from './map-boundary-geometry.js';
 import { guestApproach, guestDirections, guestNetwork, guestPathsForZone, openGuestPathsForZone, routeBetweenGuestPoints } from './map-guest-geometry.js';
 import { parkExitIds, parkTransfer } from './park-transfer.js';
 import { watchTransport } from './guide-transport.js';
-import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
+import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-panel.js';
 
 (() => {
   const guide = window.parkGuide;
@@ -14,6 +14,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
   const result = host.querySelector('.map-result');
   const surface = host.querySelector('.park-surface');
   const picker = host.querySelector('.place-picker select');
+  const replaceMapHash = hash => window.conceptReplace(hash.slice(1),{announce:false});
   const card = result.querySelector('.place-info');
   const categoryBack = search.querySelector('.category-back');
   const summary = host.querySelector('.map-category-summary');
@@ -45,7 +46,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     'Места отдыха':'место отдыха беседки скамейки лавочки отдых'
   };
   const views = new Map();
-  const state = { zone: 1, id: '', kind: 'all', service: '', transfer: '', transferTarget: null };
+  const state = { zone: 1, id: '', animal: '', kind: 'all', service: '', transfer: '', transferTarget: null, transferAnimal: '' };
   let landscape, flatOnly = false;
   const query = host.querySelector('#animal-map-query');
   const queryField = query.closest('label');
@@ -73,12 +74,19 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
   const hasAnimals = place => Boolean(place.species?.length || place.residents?.length);
 
   function animalResults(place) {
-    const animals = (place.species || []).map(slug => ({
-      slug, name:guide.speciesName?.(slug),
-      photo:guide.speciesPhoto?.(slug) || guide.speciesPortrait(slug)
-    })).filter(animal => animal.name);
-    for (const name of place.residents || []) animals.push({name});
+    const animals = (place.species || []).map(animalInfo).filter(animal => animal.name);
+    for (const name of place.residents || []) {
+      const slug = guide.mapResidentSlug(name);
+      if (!slug) animals.push({name});
+      else if (guide.hasSpecies(place,slug) && !animals.some(animal => animal.slug === slug)) animals.push(animalInfo(slug));
+    }
     return animals;
+  }
+
+  function animalInfo(slug) {
+    const resident = guide.mapResident(slug);
+    return {slug, name:guide.speciesName?.(slug) || resident?.name || (slug === 'kapibara' ? 'Капибара' : ''),
+      photo:guide.speciesPhoto?.(slug) || guide.speciesPortrait(slug), mapOnly:Boolean(resident)};
   }
 
   function openDirectory(kind, service = '') {
@@ -112,6 +120,79 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     return button;
   }
 
+  function searchPortrait(photo) {
+    const image = residentPortrait(photo);
+    image.loading = 'lazy';
+    return image;
+  }
+
+  function searchResult({p, name:label, photo, slug}, animalsOnly, atlas, grouped) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    if (!atlas || grouped) button.className = 'map-search-match';
+    const name = document.createElement('strong');
+    name.textContent = grouped ? guide.locationLabel(p) : label;
+    const zone = document.createElement('small');
+    zone.className = 'map-search-location';
+    zone.textContent = guide.zones[p.zone].name;
+    if (!grouped && slug && animalPlaces(slug).length > 1) zone.textContent += ' · ' + guide.locationLabel(p);
+    const evidence = slug && guide.locationEvidence(p,slug);
+    if (evidence) zone.textContent += ' · ' + guide.evidenceLabels[evidence].toLocaleLowerCase('ru');
+    if (photo && !grouped) button.append(searchPortrait(photo));
+    if (atlas && !grouped) button.append(name,zone);
+    else {
+      const copy = document.createElement('span');
+      copy.className = 'map-search-match-copy';
+      copy.append(name,zone);
+      if (grouped) {
+        const neighbours = [...new Set(animalResults(p).filter(animal => animal.slug !== slug).map(animal => animal.name))];
+        if (neighbours.length) {
+          const residents = document.createElement('small');
+          residents.textContent = 'Также здесь · ' + neighbours.join(', ');
+          copy.append(residents);
+        }
+      }
+      button.append(copy);
+    }
+    button.onclick = () => {
+      placeTrigger = {zone:p.zone,id:p.id,source:'search',animal:animalsOnly && !slug ? {name:label,photo} : null};
+      navigate({zone:p.zone,id:p.id,animal:slug});
+      card.querySelector('h2')?.focus({preventScroll:true});
+    };
+    return button;
+  }
+
+  function drawSearchResults(results, animalsOnly, atlas) {
+    const groups = new Map();
+    for (const item of results) {
+      const key = item.slug || item;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(item);
+    }
+    let groupNumber = 0;
+    for (const items of groups.values()) {
+      if (items.length === 1) {
+        matchesPanel.append(searchResult(items[0],animalsOnly,atlas,false));
+        continue;
+      }
+      const group = document.createElement('div');
+      group.className = 'map-search-group';
+      group.setAttribute('role','group');
+      const header = document.createElement('div');
+      header.className = 'map-search-group-heading';
+      const title = document.createElement('h3');
+      title.id = 'map-search-group-' + ++groupNumber;
+      title.textContent = items[0].name;
+      group.setAttribute('aria-labelledby',title.id);
+      const photo = items.find(item => item.photo)?.photo;
+      if (photo) header.append(searchPortrait(photo));
+      header.append(title);
+      group.append(header, ...items.map(item => searchResult(item,animalsOnly,atlas,true)));
+      matchesPanel.append(group);
+    }
+    if (!groups.size) matchesPanel.textContent = 'Совпадений нет';
+  }
+
   function searchAnimals() {
     if (originSearch) {
       renderOriginMatches();
@@ -138,7 +219,8 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     }
     const needle = normalize(query.value.trim());
     const animalsOnly = state.kind === 'animals';
-    matchesPanel.classList.toggle('animal-atlas', animalsOnly);
+    const atlas = animalsOnly && !needle;
+    matchesPanel.classList.toggle('animal-atlas', atlas);
     const servicesOnly = state.kind === 'service';
     const browsing = !animalsOnly && !state.service && !needle;
     const title = animalsOnly ? 'Животные парка' : servicesOnly ? serviceNames[state.service] || 'Места в парке' : 'Поиск по парку';
@@ -168,38 +250,18 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
           }
         }
       } else {
-        const terms = [p.name,guide.zones[p.zone].name,...serviceKeys(p),...serviceKeys(p).map(key=>serviceSearchTerms[key]),...(p.keywords || []),...animalResults(p).map(a => a.name)];
-        if (searchMatches(needle,terms)) results.push({p,name:p.name});
+        const animals = animalResults(p);
+        const matchingAnimals = !servicesOnly && needle ? animals.filter(a=>searchMatches(needle,[a.name])) : [];
+        const match = matchingAnimals.find(a=>normalize(a.name) === needle) || (matchingAnimals.length === 1 ? matchingAnimals[0] : null);
+        const terms = [p.name,guide.zones[p.zone].name,...serviceKeys(p),...serviceKeys(p).map(key=>serviceSearchTerms[key]),...(p.keywords || []),...animals.map(a => a.name)];
+        if (searchMatches(needle,terms)) results.push({p,...(match || {name:p.name})});
       }
     }
     const exact = item => Number(normalize(item.name) === needle);
     const inZone = item => Number(item.p.zone === state.zone);
     results.sort((a,b) => exact(b) - exact(a) || inZone(b) - inZone(a) ||
       Number(Boolean(b.photo)) - Number(Boolean(a.photo)) || a.name.localeCompare(b.name,'ru'));
-    for (const {p,name:label,photo,slug} of results) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      const name = document.createElement('strong');
-      name.textContent = label;
-      const zone = document.createElement('small');
-      zone.textContent = guide.zones[p.zone].name;
-      if (animalsOnly && photo) {
-        const image = new Image();
-        image.alt = '';
-        image.loading = 'lazy';
-        image.onerror = () => image.remove();
-        image.src = photo;
-        b.append(image);
-      }
-      b.append(name, zone);
-      b.onclick = () => {
-        placeTrigger = {zone:p.zone, id:p.id, source:'search', animal:animalsOnly ? {name:label,photo,slug} : null};
-        navigate({zone:p.zone,id:p.id});
-        card.querySelector('h2')?.focus({preventScroll:true});
-      };
-      matchesPanel.append(b);
-    }
-    if (!matchesPanel.childElementCount) matchesPanel.textContent = 'Совпадений нет';
+    drawSearchResults(results,animalsOnly,atlas);
   }
   query.oninput = searchAnimals;
   const markerSize = 44;
@@ -213,7 +275,9 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
   }
   serviceOffsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
   let map, layer, calibration, hitChooser;
-  let boundaryData, guestData;
+  let boundaryData, boundarySource, guestData;
+  let visualOutlines = null, outlineRequest;
+  const mapOutlineLayers = new Map();
   const geometryByZone = new Map();
   function guestPaths() {
     return guestPathsForZone(guestData,state.zone)
@@ -305,21 +369,35 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     let rememberedZone;
     try { rememberedZone = localStorage.getItem('park-map-zone'); } catch {}
     const zoneNumber = (zone || rememberedZone) === '2' ? 2 : 1;
-    const base = {zone:zoneNumber, id:'', kind:'all', service:'', transfer:'', transferTarget:null};
+    const base = {zone:zoneNumber,id:'',animal:'',kind:'all',service:'',transfer:'',transferTarget:null,transferAnimal:''};
     if (parts[0] === 'directions') {
       const car = parts[1] === 'car';
-      const [target, id] = parts.slice(car ? 2 : 1);
-      const transferTarget = target === 'to' && visitorPlaces.find(place => place.zone !== zoneNumber && place.id === id);
-      return {...base,transfer:car ? 'car' : 'bus',transferTarget:transferTarget || null};
+      const [target, id, type, slug] = parts.slice(car ? 2 : 1);
+      const transferAnimal = target === 'to' && type === 'animal' ? slug || '' : '';
+      const preferred = {zone:3-zoneNumber,id};
+      const transferTarget = target === 'to' && (transferAnimal
+        ? animalPlace(transferAnimal,preferred) : currentPlace(preferred));
+      if (transferAnimal && (!transferTarget || transferTarget.zone === zoneNumber)) {
+        const place = transferTarget || preferred;
+        replaceMapHash(placeRoute(place,transferAnimal));
+        return {...base,zone:place.zone,id:transferTarget?.id ?? '',animal:transferAnimal};
+      }
+      return {...base,transfer:car ? 'car' : 'bus',transferTarget:transferTarget || null,transferAnimal};
     }
     const id = visitorPlaces.find(place => place.zone === zoneNumber && place.legacyId === requestedId)?.id ?? requestedId;
+    const animal = parts[1] === 'animal' ? parts[2] || '' : '';
+    if (animal) {
+      const place = animalPlace(animal,{zone:zoneNumber,id});
+      if (place && (place.zone !== zoneNumber || place.id !== id)) replaceMapHash(placeRoute(place,animal));
+      return {...base,zone:place?.zone ?? zoneNumber,id:place?.id ?? '',animal};
+    }
     if (guide.legacyCafeIds[zoneNumber]?.includes(id)) {
-      history.replaceState(history.state, '', '#map/' + zoneNumber + '/service/cafe');
+      replaceMapHash('#map/' + zoneNumber + '/service/cafe');
       return {...base,kind:'service',service:'cafe'};
     }
     if (id && !visitorPlaces.some(place=>place.zone===zoneNumber && place.id===id)) {
       const suffix = kind === 'all' ? '' : '/' + kind + (service ? '/' + service : '');
-      history.replaceState(history.state,'','#map/'+zoneNumber+suffix);
+      replaceMapHash('#map/'+zoneNumber+suffix);
       return {...base,kind,service};
     }
     return {...base,id,kind,service};
@@ -330,6 +408,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     if (next.id) setSearch(false);
     const route = ['map', value.zone];
     if (value.id) route.push(value.id);
+    if (value.id && next.animal) route.push('animal',next.animal);
     if (value.kind !== 'all') route.push(value.kind);
     if (value.kind === 'service' && value.service) route.push(value.service);
     window.conceptReplace(route.join('/'));
@@ -401,9 +480,10 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
 
   function pickRouteOrigin(origin) {
     const destination = navigation?.destination;
+    const animal = navigation?.animal || animalForPlace(selectedPlace());
     routeOrigin = origin;
     setSearch(false);
-    findVisitor(selectedPlace(), origin, destination);
+    findVisitor(selectedPlace(),origin,destination,animal);
     card.querySelector('.map-walk-origin')?.focus({preventScroll:true});
   }
 
@@ -484,6 +564,11 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     return projectedFence(ring);
   }
 
+  function visualBoundary(point) {
+    const updated = visualOutlines?.[placeKey(point)];
+    return updated ? projectedFence(updated) : boundary(point);
+  }
+
   function projectedFence(vertices) {
     return vertices?.map(([x, y]) => {
       const px = x * width, py = y * height;
@@ -497,22 +582,70 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       .map(([,vertices]) => projectedFence(vertices));
   }
 
-  function zoneContours() {
+  function zoneContours(zone) {
     return Object.keys(boundaryData?.enclosures || {})
-      .filter(key => key.startsWith(state.zone + '/'))
+      .filter(key => key.startsWith(zone + '/'))
       .map(key => {
-        const item = {zone:state.zone, id:key.split('/')[1]};
-        return {id:item.id, ring:boundary(item), attached:attached(item)};
+        const item = {zone, id:key.split('/')[1]};
+        return {id:item.id, ring:visualBoundary(item), attached:attached(item)};
       });
   }
 
   function zoneGeometry() {
     let geometry = geometryByZone.get(state.zone);
     if (!geometry) {
-      geometry = {paths:guestPaths(),contours:zoneContours(),fenceSections:zoneFenceSections()};
+      geometry = {paths:guestPaths(),contours:zoneContours(state.zone),fenceSections:zoneFenceSections()};
       geometryByZone.set(state.zone,geometry);
     }
     return geometry;
+  }
+
+  function showVisualOutlines(outlines) {
+    const old = visualOutlines;
+    if (JSON.stringify(old) === JSON.stringify(outlines)) return;
+    visualOutlines = outlines;
+    const keys = new Set([...Object.keys(old || {}), ...Object.keys(outlines || {})]);
+    const zones = new Set([...keys].map(key => Number(key.split('/')[0])));
+    for (const zone of zones) {
+      const geometry = geometryByZone.get(zone);
+      if (geometry) geometryByZone.set(zone, {...geometry, contours:zoneContours(zone)});
+    }
+    if (!zones.has(state.zone)) return;
+    if (landscape) landscape.updateOutlines(zoneGeometry());
+    for (const key of keys) {
+      const outline = mapOutlineLayers.get(key);
+      if (outline) {
+        const [zone, id] = key.split('/');
+        outline.setLatLngs(visualBoundary({zone:Number(zone), id}));
+      }
+    }
+  }
+
+  function cancelOutlineRequest() {
+    outlineRequest?.abort();
+    outlineRequest = null;
+  }
+
+  function refreshEnclosureOutlines() {
+    const source = window.parkGuideData;
+    if (!source.phpCatalogue || source.current !== null || boundarySource !== null || !navigator.onLine || !boundaryData) {
+      cancelOutlineRequest();
+      showVisualOutlines(null);
+      return;
+    }
+    if (outlineRequest || document.hidden || !document.getElementById('map').classList.contains('current')) return;
+    const base = boundaryData;
+    const controller = new AbortController();
+    outlineRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    loadEnclosureOutlines(base, controller.signal).then(outlines => {
+      if (outlineRequest === controller && source.phpCatalogue && source.current === null && boundaryData === base) {
+        showVisualOutlines(controller.signal.aborted ? null : outlines);
+      }
+    }).finally(() => {
+      clearTimeout(timeout);
+      if (outlineRequest === controller) outlineRequest = null;
+    });
   }
 
   function attached(point){
@@ -529,6 +662,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     status.toggleAttribute('data-locate',Boolean(locating));
     if (locating) messages.push(navigation.message);
     else if (surface.hasAttribute('aria-busy')) messages.push('Загружаем карту…');
+    else if (state.animal && !state.id && search.hidden && !animalPlaces(state.animal).length) messages.push('Местоположение животного уточняется.');
     else if (search.hidden && !state.transfer && !filterHint.hidden) messages.push(filterHint.textContent);
     else if (terrainFailed) messages.push('Подложка карты не загрузилась. Места доступны в списке.');
     else if (!calibration) messages.push('Открыта локальная карта. Географические точки сейчас недоступны.');
@@ -572,25 +706,30 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     const manualStart = card.querySelector('.map-manual-start');
     const originLabel = card.querySelector('.map-walk-origin strong');
     const onward = card.querySelector('.map-walk-onward');
+    const moved = card.querySelector('.map-walk-moved');
     if (originLabel) originLabel.textContent = routeOrigin?.name || 'Моё местоположение';
     if (action) {
+      const crossZoneOnly = action.hasAttribute('data-cross-zone-only');
       action.querySelector('span').textContent = active && navigation.route ? 'Завершить маршрут' :
-        active && navigation.watch != null ? 'Отменить поиск' : 'Проложить маршрут';
+        active && navigation.watch != null ? 'Отменить поиск' :
+        crossZoneOnly ? 'Путь из другой зоны' : 'Проложить маршрут';
       detail.textContent = active ? navigation.message : '';
       detail.hidden = !detail.textContent;
-      manualStart.hidden = !(active && navigation.manualStart);
-      originLabel.parentElement.hidden = !manualStart.hidden;
+      moved.hidden = !(active && navigation.relocated);
+      manualStart.hidden = crossZoneOnly || !(active && navigation.manualStart);
+      originLabel.parentElement.hidden = crossZoneOnly || action.hasAttribute('aria-expanded') || !manualStart.hidden;
     }
     if (onward) {
       onward.hidden = !(active && navigation.destination && navigation.arrived);
-      if (!onward.hidden) onward.href = '#map/' + state.zone + '/directions/to/' + navigation.destination.id;
+      if (!onward.hidden) onward.href = '#map/' + state.zone + '/directions/to/' + navigation.destination.id +
+        (navigation.animal ? '/animal/' + navigation.animal : '');
     }
     result.toggleAttribute('data-navigating',Boolean(active && navigation.route));
     locateButton.setAttribute('aria-busy',String(Boolean(navigation && !navigation.place && navigation.watch != null)));
     updateStatus();
     const mode = !navigation && search.hidden && result.hidden ? state.transfer : '';
     const transfer = parkTransfer(mode,state.zone);
-    transferView.update(state.zone,mode,state.transferTarget);
+    transferView.update(state.zone,mode,state.transferTarget,state.transferAnimal);
     const route = transfer ? transfer.line?.map(terrainPosition) : navigation?.route;
     const ends = transfer ? transfer.points.map(terrainPosition)
       : route?.length && !navigation.arrived ? (navigation.origin ? [route[0],route.at(-1)] : [route.at(-1)]) : [];
@@ -686,14 +825,15 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
   }
 
   function updateWalk(request, checkOtherZone = false) {
-    const problem = walkingProblem(request);
+    const {place,origin,fix} = request;
+    const crossZone = calibration && origin && !request.destination && origin.zone !== place.zone;
+    const problem = crossZone ? '' : walkingProblem(request);
     if (problem) {
       request.route = null;
       request.arrived = false;
       request.message = problem;
       return false;
     }
-    const {place,origin,fix} = request;
     if (!origin && !fix) {
       request.message = 'Определяем ваше местоположение…';
       return false;
@@ -701,18 +841,20 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     let {plan} = request;
     const pixel = fix && rasterPoint(fix);
     let walk = {status:'unavailable'};
-    if (origin) walk = routeBetweenGuestPoints(plan.start,plan.finish,plan.metresPerPixel);
-    else if (plan.finish) walk = guestDirections(plan.edges,pixel,plan.finish,plan.metresPerPixel);
-    if (checkOtherZone && !request.destination && (!plan.finish || walk.status === 'outside-network')) {
-      const exit = visitorPlaces.find(point => point.zone !== place.zone && point.id === parkExitIds[point.zone]);
-      const exitPlan = walkingPlan(exit,null);
-      const exitWalk = exitPlan?.finish && guestDirections(exitPlan.edges,pixel,exitPlan.finish,exitPlan.metresPerPixel);
+    if (origin && !crossZone) walk = routeBetweenGuestPoints(plan.start,plan.finish,plan.metresPerPixel);
+    else if (!origin && plan.finish) walk = guestDirections(plan.edges,pixel,plan.finish,plan.metresPerPixel);
+    if (!request.destination && (crossZone || checkOtherZone && (!plan.finish || walk.status === 'outside-network'))) {
+      const exitZone = origin?.zone ?? 3-place.zone;
+      const exit = visitorPlaces.find(point => point.zone === exitZone && point.id === parkExitIds[exitZone]);
+      const exitPlan = walkingPlan(exit,origin);
+      const exitWalk = exitPlan?.finish && (origin
+        ? exitPlan.start && routeBetweenGuestPoints(exitPlan.start,exitPlan.finish,exitPlan.metresPerPixel)
+        : guestDirections(exitPlan.edges,pixel,exitPlan.finish,exitPlan.metresPerPixel));
       if (exitWalk?.points) {
         request.destination = place;
         request.place = exit;
         request.plan = plan = exitPlan;
         walk = exitWalk;
-        navigate({zone:exit.zone,id:exit.id,kind:'all',service:''});
       }
     }
     const focus = Boolean(walk.points && !request.route);
@@ -730,26 +872,73 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     return point && visitorPlaces.find(candidate => placeKey(candidate) === placeKey(point));
   }
 
+  function animalForPlace(point) {
+    if (state.animal || !point || point.service) return state.animal;
+    const animals = animalResults(point);
+    return animals.length === 1 ? animals[0].slug || '' : '';
+  }
+
+  function animalPlaces(slug) {
+    return visitorPlaces.filter(point => guide.hasSpecies(point,slug));
+  }
+
+  function animalPlace(slug, preferred) {
+    const candidates = animalPlaces(slug);
+    const selected = candidates.find(point => point.zone === preferred.zone &&
+      (point.id === preferred.id || point.legacyId === preferred.id));
+    if (selected) return selected;
+    const source = window.parkGuideData;
+    const canFollow = source.live || (source.speciesLocationsStatus === 'confirmed' &&
+      Object.hasOwn(source.speciesLocations ?? {},slug));
+    if (!canFollow) return null;
+    const positioned = candidates.filter(point => point.geo || position(point));
+    const choices = positioned.length ? positioned : candidates;
+    return choices.length === 1 ? choices[0] : null;
+  }
+
+  function followWalk(request) {
+    const previous = request.place;
+    const focus = updateWalk(request,Boolean(request.fix));
+    if (request.place !== previous) navigate({zone:request.place.zone,id:request.place.id,kind:'all',service:''});
+    updateDirections(focus);
+  }
+
   function refreshNavigation() {
     const request = navigation;
     if (!request) return;
-    const place = currentPlace(request.place);
+    if (!request.place) {
+      showVisitorLocation(request.fix);
+      return;
+    }
+    const previousPlace = request.place;
+    const previousTarget = request.destination || previousPlace;
+    const target = request.animal ? animalPlace(request.animal,previousTarget) : currentPlace(previousTarget);
+    const targetPosition = target && position(target);
     const origin = currentPlace(request.origin);
-    const destination = currentPlace(request.destination);
-    if ((request.place && !place) || (request.origin && !origin) || (request.destination && !destination)) {
+    if (!targetPosition || (request.origin && !origin)) {
+      if (!targetPosition && request.animal) replaceMapHash(placeRoute(target || previousTarget,request.animal));
       endNavigation();
       return;
     }
+    const exit = request.destination && target.zone !== previousPlace.zone ? currentPlace(previousPlace) : null;
+    const place = exit || target;
+    const destination = exit ? target : null;
     const plan = walkingPlan(place,origin,request.plan);
-    const planChanged = plan !== request.plan;
+    const changed = plan !== request.plan || placeKey(place) !== placeKey(previousPlace) ||
+      Boolean(destination) !== Boolean(request.destination);
+    if (request.animal && placeKey(target) !== placeKey(previousTarget) &&
+      !(target.zone === previousTarget.zone && target.legacyId === previousTarget.id)) request.relocated = true;
     Object.assign(request,{place,origin,destination,plan});
     showVisitorLocation(request.fix);
-    if (planChanged && (origin || request.watch != null)) updateWalk(request);
+    if (changed && (origin || request.fix || request.watch != null)) updateWalk(request,Boolean(request.fix));
+    if (placeKey(request.place) !== placeKey(previousPlace)) {
+      replaceMapHash(placeRoute(request.place,request.destination ? '' : request.animal));
+    }
   }
 
-  function findVisitor(place, origin = null, destination = null) {
+  function findVisitor(place, origin = null, destination = null, animal = '') {
     endNavigation();
-    const request = {place,origin,destination,plan:walkingPlan(place,origin),
+    const request = {place,origin,destination,animal,plan:walkingPlan(place,origin),
       message:'Определяем ваше местоположение…',watch:null,fix:null};
     navigation = request;
     const fail = message => {
@@ -761,9 +950,9 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       request.manualStart = true;
       fail(message);
     };
+    if (origin && place) return followWalk(request);
     const problem = walkingProblem(request);
     if (problem) return fail(problem);
-    if (origin) return updateDirections(updateWalk(request));
     if (!window.isSecureContext || !navigator.geolocation) return noLocation('Геолокация недоступна.');
     try {
       request.watch = navigator.geolocation.watchPosition(({coords}) => {
@@ -783,7 +972,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
           updateDirections(Boolean(visitorLocation));
           return;
         }
-        updateDirections(updateWalk(request,true));
+        followWalk(request);
       }, error => {
         if (navigation !== request) return;
         if (error.code === 1) {
@@ -825,11 +1014,25 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     }
   }
 
+  function mapSpeciesLink(point, slug, caption) {
+    const link = document.createElement('a');
+    link.href = placeRoute(point,slug);
+    link.textContent = caption;
+    link.onclick = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      navigate({zone:point.zone,id:point.id,animal:slug,kind:'all',service:''});
+      card.querySelector('h2')?.focus({preventScroll:true});
+    };
+    return link;
+  }
+
   function renderCard(point) {
+    const alternatives = !point && state.animal ? animalPlaces(state.animal) : [];
     card.replaceChildren();
-    card.hidden = !point;
+    card.hidden = !point && !alternatives.length;
     updateSheets();
-    if (!point) return;
+    if (card.hidden) return;
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'map-sheet-close';
@@ -838,22 +1041,47 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     close.onclick = closePlace;
     const title = document.createElement('h2');
     title.tabIndex = -1;
-    const animal = placeTrigger?.zone === point.zone && placeTrigger.id === point.id ? placeTrigger.animal : null;
+    if (!point) {
+      title.textContent = 'Выберите вольер';
+      const header = document.createElement('div');
+      header.className = 'map-place-heading';
+      header.append(title,close);
+      const links = document.createElement('div');
+      links.className = 'map-species-places';
+      for (const candidate of alternatives) {
+        let caption = guide.zones[candidate.zone].name + ' · ' + guide.locationLabel(candidate);
+        const evidence = guide.locationEvidence(candidate,state.animal);
+        if (evidence) caption += ' · ' + guide.evidenceLabels[evidence].toLocaleLowerCase('ru');
+        links.append(mapSpeciesLink(candidate,state.animal,caption));
+      }
+      card.append(header,links);
+      return;
+    }
+    const animal = state.animal ? animalInfo(state.animal)
+      : placeTrigger?.zone === point.zone && placeTrigger.id === point.id ? placeTrigger.animal : null;
     title.textContent = animal?.name || point.name;
     const detail = document.createElement('p');
     const zone = guide.zones[point.zone].name;
     const location = guide.locationLabel(point);
-    detail.textContent = point.detail || (hasAnimals(point) || location === point.name ? zone : zone + ' · ' + location);
+    const showLocation = (state.animal && animalPlaces(state.animal).length > 1) ||
+      (!hasAnimals(point) && location !== point.name);
+    detail.textContent = point.detail || (showLocation ? zone + ' · ' + location : zone);
+    const publication = window.parkGuideData;
+    if (state.animal) {
+      const evidence = guide.locationEvidence(point,state.animal);
+      const currentLocations = publication.speciesLocations;
+      const published = Object.hasOwn(currentLocations ?? {},state.animal);
+      if (evidence) detail.textContent += ' · ' + guide.evidenceLabels[evidence].toLocaleLowerCase('ru');
+      else if (published && publication.speciesLocationsStatus === 'last-saved') detail.textContent += ' · сохранённое место';
+      else if ((currentLocations && !published) || publication.speciesLocationsStatus === 'expired') detail.textContent += ' · по схеме парка';
+    }
     const header = document.createElement('div');
     header.className = 'map-place-heading';
     const words = document.createElement('div');
     words.append(title, detail);
-    const residents = (point.species || []).map(slug => ({
-      slug, name: guide.speciesName?.(slug) || (slug === 'kapibara' ? 'Капибара' : ''),
-      portrait: guide.speciesPhoto?.(slug) || guide.speciesPortrait(slug)
-    })).filter(resident => resident.name);
+    const residents = animalResults(point);
     const individual = residents.length === 1 && residents[0].name === point.name;
-    const portrait = animal?.photo || residents[0]?.portrait;
+    const portrait = animal?.photo || residents[0]?.photo;
     if (portrait) header.append(residentPortrait(portrait));
     header.append(words,close);
     card.append(header);
@@ -872,15 +1100,53 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       audioGuide.addToCard([story], narration, {listenHost});
     }
     const hasPosition = Boolean(position(point));
-    if (hasPosition) {
+    const canWalkInZone = hasPosition && openGuestPathsForZone(guestData,point.zone).length > 0;
+    if (hasPosition && !canWalkInZone) {
+      const message = document.createElement('p');
+      message.className = 'map-walk-note';
+      message.textContent = guestData
+        ? 'Место показано на схеме. В этой зоне пока нет подтверждённых гостевых дорожек.'
+        : 'Место показано на схеме. Данные о гостевых дорожках недоступны.';
+      actions.append(message);
+    }
+    const canWalkToTransfer = hasPosition && openGuestPathsForZone(guestData,3 - point.zone).length > 0;
+    if (canWalkInZone || canWalkToTransfer) {
       const action = document.createElement('button');
       action.className = 'map-walk-button';
       action.type = 'button';
-      action.innerHTML = '<svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-route"/></svg><span>Проложить маршрут</span>';
+      action.toggleAttribute('data-cross-zone-only',!canWalkInZone);
+      action.innerHTML = '<svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-route"/></svg><span></span>';
+      const selectedAnimal = animalForPlace(point);
       action.onclick = () => {
         if (placeKey(navigation?.place) === placeKey(point) && (navigation.watch != null || navigation.route)) endNavigation();
-        else findVisitor(point, routeOrigin);
+        else findVisitor(point,routeOrigin,null,selectedAnimal);
       };
+      let animalChoices;
+      const selectableAnimals = residents.filter(resident => resident.slug);
+      if (!selectedAnimal && !point.service && selectableAnimals.length > 1) {
+        animalChoices = document.createElement('div');
+        animalChoices.id = 'map-route-animals';
+        animalChoices.setAttribute('role','group');
+        animalChoices.setAttribute('aria-label','Выберите животное');
+        animalChoices.hidden = true;
+        action.setAttribute('aria-controls',animalChoices.id);
+        action.setAttribute('aria-expanded','false');
+        action.onclick = () => {
+          animalChoices.hidden = !animalChoices.hidden;
+          action.setAttribute('aria-expanded',String(!animalChoices.hidden));
+          if (!animalChoices.hidden) animalChoices.firstElementChild?.focus({preventScroll:true});
+        };
+        for (const {slug,name} of selectableAnimals) {
+          const choice = document.createElement('button');
+          choice.type = 'button';
+          choice.textContent = name;
+          choice.onclick = () => {
+            navigate({zone:point.zone,id:point.id,animal:slug});
+            card.querySelector('.map-walk-button')?.focus({preventScroll:true});
+          };
+          animalChoices.append(choice);
+        }
+      }
       const origin = document.createElement('button');
       origin.className = 'map-walk-origin';
       origin.type = 'button';
@@ -890,6 +1156,11 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       message.className = 'map-walk-status';
       message.setAttribute('role','status');
       message.hidden = true;
+      const moved = document.createElement('p');
+      moved.className = 'map-walk-moved';
+      moved.setAttribute('role','status');
+      moved.textContent = 'Животное переместилось в другой вольер.';
+      moved.hidden = true;
       const manualStart = document.createElement('button');
       manualStart.type = 'button';
       manualStart.className = 'map-manual-start';
@@ -900,7 +1171,8 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       onward.className = 'map-walk-onward';
       onward.textContent = 'Автобус или машина';
       onward.hidden = true;
-      actions.append(action,origin,message,manualStart,onward);
+      actions.append(action,origin,message,moved,manualStart,onward);
+      if (animalChoices) actions.append(animalChoices);
     }
     if (!hasPosition && listenHost.hidden) actions.remove();
     if (narration.hasChildNodes()) card.append(narration);
@@ -923,16 +1195,22 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       link.textContent = caption;
       return link;
     }
-    const profile = animal ? animal.slug : individual && residents[0].slug;
+    const profile = animal ? !animal.mapOnly && animal.slug : individual && !residents[0].mapOnly && residents[0].slug;
     if (profile) card.append(profileLink(profile, 'Карточка животного →'));
     if (!animal && residents.length && !individual) {
       const list = document.createElement('div');
       list.className = 'map-residents';
-      for (const {slug, name, portrait} of residents) {
+      for (const {slug, name, photo, mapOnly} of residents) {
         const resident = document.createElement('div');
         resident.className = 'map-resident';
-        if (!individual && portrait) resident.append(residentPortrait(portrait));
-        resident.append(profileLink(slug, name + ' →'));
+        if (photo) resident.append(residentPortrait(photo));
+        if (slug && !mapOnly) resident.append(profileLink(slug, name + ' →'));
+        else if (slug) {
+          const link = mapSpeciesLink(point,slug,name + ' на карте →');
+          link.className = 'resident-profile';
+          resident.append(link);
+        }
+        else resident.append(document.createTextNode(name));
         list.append(resident);
       }
       card.append(list);
@@ -1101,7 +1379,8 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
 
   function labelTarget(element, point, picked, activate) {
     element.dataset.placeId = point.id;
-    element.setAttribute('aria-label', label(point));
+    const observation = guide.observationAt(point);
+    element.setAttribute('aria-label', label(point) + (observation ? ' · ' + guide.evidenceLabels[observation] : ''));
     element.setAttribute('aria-pressed', String(picked));
     element.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -1211,12 +1490,19 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     else hitChooser.activate(point, event);
   }
 
+  function mapOutline(id, ring, options) {
+    const outline = L.polygon(ring, options);
+    mapOutlineLayers.set(state.zone + '/' + id, outline);
+    return outline;
+  }
+
   function draw() {
     const point = selectedPlace();
     const {paths,fenceSections,contours} = zoneGeometry();
     drawing = true;
     map.invalidateSize({ pan: false });
     hitChooser.dismiss();
+    mapOutlineLayers.clear();
     layer.clearLayers();
     for (const path of paths) {
       const options = {interactive:false,lineCap:'round',lineJoin:'round',pane:'visitor-paths'};
@@ -1231,7 +1517,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     }
     for (const contour of contours) {
       if (!marked.has(contour.id)) {
-        L.polygon(contour.ring, {pane:'visitor-areas',className:'place-area',interactive:false}).addTo(layer);
+        mapOutline(contour.id, contour.ring, {pane:'visitor-areas',className:'place-area',interactive:false}).addTo(layer);
       }
     }
     for (const roof of guide.surveyBuildings.filter(b=>b.zone===state.zone && !b.base)) {
@@ -1258,12 +1544,12 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
       if (!ll) continue;
 
       const picked = item === point;
-      const ring = boundary(item);
+      const ring = visualBoundary(item);
       if (ring) {
         if(!attached(item)){
-          L.polygon(ring,{pane:'visitor-areas',className:'place-area',interactive:false}).addTo(layer);
+          mapOutline(item.id, ring, {pane:'visitor-areas',className:'place-area',interactive:false}).addTo(layer);
         }else{
-          const area = L.polygon(ring, {
+          const area = mapOutline(item.id, ring, {
             pane: 'visitor-areas', className: 'place-area' + (picked ? ' picked' : ''), smoothFactor: 0, bubblingMouseEvents: false
           });
           const open = () => openPlace(item.id);
@@ -1276,8 +1562,10 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
         }
       }
       const face = guide.markerFace(item);
+      const observation = guide.observationAt(item);
       const icon = L.divIcon({
-        className: 'place-marker ' + (item.service ? 'service' : 'place-point') + (picked ? ' picked' : ''),
+        className: 'place-marker ' + (item.service ? 'service' : 'place-point') + (picked ? ' picked' : '') +
+          (observation ? ' observed-' + observation : ''),
         html: face, iconSize: [markerSize, markerSize], iconAnchor: [markerRadius, markerRadius]
       });
       const marker = L.marker(ll, {
@@ -1347,8 +1635,10 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     if (!document.getElementById('map').classList.contains('current')) return;
     const next = parseRoute();
     const destinationChanged = state.zone !== next.zone || state.id !== next.id;
-    if (destinationChanged) routeOrigin = null;
-    if (navigation?.place ? placeKey(navigation.place) !== next.zone + '/' + next.id : state.zone !== next.zone) endNavigation();
+    const keepsDestination = placeKey(navigation?.place) === next.zone + '/' + next.id &&
+      (!next.animal || navigation.animal === next.animal);
+    if ((destinationChanged || state.animal !== next.animal) && !keepsDestination) routeOrigin = null;
+    if (navigation?.place ? !keepsDestination : state.zone !== next.zone) endNavigation();
     if (searchOpen && (next.transfer || (destinationChanged && (next.id || originSearch)))) setSearch(false);
     Object.assign(state, next);
     if (searchOpen) searchAnimals();
@@ -1426,7 +1716,14 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
         calibration = next;
         locationBounds = next && L.latLngBounds([[0,0],[width,0],[width,height],[0,height]].map(planPoint)).pad(0.35);
       }
-      if (initial || publicationChanged || boundariesChanged) boundaryData = boundaries;
+      if (initial || publicationChanged || boundariesChanged) {
+        if (boundaryData !== boundaries) {
+          cancelOutlineRequest();
+          visualOutlines = null;
+        }
+        boundaryData = boundaries;
+        boundarySource = source;
+      }
       geometryByZone.clear();
       refreshNavigation();
       if (recovered && map) {
@@ -1438,6 +1735,7 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
         surface.setAttribute('aria-busy', 'true');
       }
       show();
+      refreshEnclosureOutlines();
     }).finally(() => { refreshing = null; });
   }
 
@@ -1470,19 +1768,36 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     if (event.detail === 'map') {
       if (map || landscape) refreshAlignment();
       show();
+      refreshEnclosureOutlines();
     }
     else setSearch(false);
   });
   document.addEventListener('parkcatalogready', () => {
     if (searchOpen || state.id) show();
   });
-  window.addEventListener('focus', () => refreshAlignment());
-  window.addEventListener('pagehide', endNavigation);
+  document.addEventListener('parkmapresidentsready',refreshPlaces);
+  window.addEventListener('online',guide.loadMapResidents);
+  guide.loadMapResidents();
+  document.addEventListener('parkcataloguechanged', refreshEnclosureOutlines);
+  document.addEventListener('visibilitychange', refreshEnclosureOutlines);
+  window.addEventListener('focus', () => {
+    refreshAlignment();
+    refreshEnclosureOutlines();
+  });
+  window.addEventListener('pagehide', () => {
+    endNavigation();
+    cancelOutlineRequest();
+  });
   window.addEventListener('online', () => {
     if (map) updateStatus();
     refreshAlignment();
+    refreshEnclosureOutlines();
   });
-  window.addEventListener('offline', () => { if (map) updateStatus(); });
+  window.addEventListener('offline', () => {
+    if (map) updateStatus();
+    refreshEnclosureOutlines();
+  });
+  setInterval(refreshEnclosureOutlines, 60000);
   picker.replaceChildren(new Option('Загружаем места…', ''));
   picker.disabled = true;
   listButton.onclick = () => setSearch(true);
@@ -1541,16 +1856,19 @@ import { createTransferPanel, routeMarker } from './map-transfer-panel.js';
     show();
     if (!state.id && !state.service && state.kind !== 'all') setSearch(true);
   }
-  watchTransport(() => {
+  function refreshPlaces() {
     if (!dataReady) return;
     visitorPlaces = mapPlaces(window.parkGuideData.current);
     routeOrigin = currentPlace(routeOrigin) || null;
     refreshNavigation();
     transferFramed = '';
     show();
-  });
+  }
+  watchTransport(refreshPlaces);
+  document.addEventListener('parkspecieslocationschanged',refreshPlaces);
   window.parkGuideData.ready.then(startMap);
   window.parkGuideData.subscribe(source => {
+    refreshEnclosureOutlines();
     if (!dataReady) startMap(source);
     else if (source !== false) refreshAlignment(true);
   });

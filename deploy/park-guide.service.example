@@ -1,0 +1,18 @@
+[Unit]
+Description=Путеводитель «Парк животных»
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=park-guide
+Group=park-guide
+WorkingDirectory=/opt/park-guide/current
+EnvironmentFile=/etc/park-guide/park-guide.env
+ExecStart=/opt/park-guide/current/bin/park-guide-server
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -193,12 +193,15 @@ body.in-guide.guide-header-hidden > .guide-header { display:none; }
   min-height:max(60px,var(--z-touch-size));
   gap:var(--z-card-gap);
 }
-#sign-in #sign-in-status { max-width:38ch; color:var(--z-muted); }
-#sign-in .sign-in-action {
-  width:100%; min-height:var(--z-touch-size); padding:var(--z-related-gap) var(--z-card-gap);
-  border:1px solid var(--z-line); border-radius:12px;
-  background:var(--z-cloud); color:var(--z-muted); font:var(--z-detail-label); cursor:default;
+.profile-tickets h2 { margin:0; font:var(--z-detail-heading); }
+.profile-tickets p { margin:var(--z-related-gap) 0 var(--z-card-gap); color:var(--z-muted); font:var(--z-detail-body); }
+#profile .profile-tickets .guide-link-row { grid-template-columns:var(--z-control-icon) minmax(0,1fr); }
+.profile-privacy {
+  display:inline-flex; align-items:center; gap:var(--z-related-gap); justify-self:start;
+  min-height:var(--z-touch-size); color:var(--z-link); font:400 .875rem/1.4 var(--z-font);
+  text-decoration:underline; text-underline-offset:3px;
 }
+.profile-privacy .p-icon { flex:none; width:16px; height:16px; }
 #visitor details {
   margin:0; padding:0; border:0; border-top:1px solid var(--z-line); border-radius:0;
   background:transparent; box-shadow:none;

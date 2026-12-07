@@ -69,12 +69,59 @@ async function checkFirstScreen(browser) {
   try {
     // The first paint must use the requested screen before the rest of the app starts.
     await page.route('**/park-home.js',route => route.fulfill({contentType:'application/javascript',body:''}));
-    await page.goto(new URL('index.html#profile',base).href);
-    assert.equal(await page.locator('main > .screen.current').getAttribute('id'),'profile');
-    await activeTab(page,'Профиль');
+    for (const hash of ['profile','sign-in']) {
+      await page.goto('about:blank');
+      await page.goto(new URL('index.html#' + hash,base).href);
+      await page.waitForURL('**/index.html#profile');
+      assert.equal(await page.locator('main > .screen.current').getAttribute('id'),'profile');
+      await activeTab(page,'Профиль');
+    }
   } finally {
     await page.close();
   }
+}
+
+async function checkGuestActions(browser) {
+  const page = await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  try {
+    await page.goto(new URL('index.html#park',base).href);
+    await page.evaluate(() => { location.hash = 'sign-in'; });
+    await page.waitForURL('**/index.html#profile');
+    await activeTab(page,'Профиль');
+    const profile = page.locator('#profile.current');
+    assert(await profile.getByRole('heading',{name:'Уже купили билет?'}).isVisible());
+    assert.equal(await profile.getByRole('link',{name:/Написать в поддержку/}).getAttribute('href'),'mailto:support@animal-park.by');
+    assert.equal(await profile.getByRole('link',{name:/Позвонить в парк/}).getAttribute('href'),'tel:+375293031717');
+    const policy = profile.getByRole('link',{name:/Политика конфиденциальности/});
+    assert.equal(await policy.getAttribute('href'),'https://animal-park.by/privacy.pdf');
+    assert.equal(await policy.getAttribute('target'),'_blank');
+    assert.equal(await profile.locator('[aria-disabled=true], a[href="#sign-in"]').count(),0);
+    await page.goBack();
+    await activeTab(page,'Главная');
+
+    await page.goto(new URL('index.html#visit',base).href);
+    const buy = page.getByRole('link',{name:'Купить билеты на сайте парка'});
+    assert.equal(await buy.getAttribute('target'),'_blank');
+    assert.match(await buy.getAttribute('href'),/^https:\/\/animal-park\.by\/tickets\//);
+    await page.context().route('https://animal-park.by/tickets/**', route => route.fulfill({body:'Ticket page'}));
+    const [external] = await Promise.all([page.waitForEvent('popup'),buy.tap()]);
+    await external.close();
+    assert(page.url().endsWith('#visit'));
+
+    await page.goto(new URL('index.html#audio',base).href);
+    const field = page.locator('#audio-search');
+    const box = await page.locator('#audio-controls [role=search]').boundingBox();
+    assert(box && box.height >= 44);
+    for (const point of [[18,3],[box.width-16,box.height-3]]) {
+      await field.blur();
+      await page.touchscreen.tap(box.x + point[0],box.y + point[1]);
+      assert(await field.evaluate(node => node === document.activeElement));
+    }
+    await field.fill('каракал');
+    await page.getByRole('button',{name:'Очистить поиск'}).tap();
+    assert.equal(await field.inputValue(),'');
+    assert(await field.evaluate(node => node === document.activeElement));
+  } finally { await page.close(); }
 }
 
 (async () => {
@@ -82,6 +129,7 @@ async function checkFirstScreen(browser) {
     args:['--no-proxy-server']});
   try {
     await checkFirstScreen(browser);
+    await checkGuestActions(browser);
     for (const reduced of [false,true]) {
       const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
         reducedMotion:reduced ? 'reduce' : 'no-preference',serviceWorkers:'block'});

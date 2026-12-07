@@ -51,6 +51,9 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#215fce','line-width':5}},
     {id:'selected-place',type:'circle',source:'points',filter:['==',['get','chosen'],true],
       paint:{'circle-radius':18,'circle-color':'#fff9e6','circle-stroke-width':3,'circle-stroke-color':'#285f46'}},
+    {id:'observed-place',type:'circle',source:'points',filter:['!=',['get','observation'],''],
+      paint:{'circle-radius':['case',['get','chosen'],22,17],'circle-color':'transparent','circle-stroke-width':2,
+        'circle-stroke-color':['case',['==',['get','observation'],'confirmed'],'#4e932e','#88774f']}},
     {id:'locations', type: 'symbol', source: 'points', layout: {
       'symbol-sort-key': ['case', ['get','chosen'], -100, ['get','rank']],
       'icon-image': ['get','icon'], 'icon-size': ['case',['get','chosen'],1.16,0.82], 'icon-padding': 2,
@@ -220,7 +223,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     };
     img.src = photo;
   }
-  let mountedGeometry, projectedAreas, projectedBuildings, pathSources;
+  let mountedGeometry, mountedAlignment, projectedAreas, projectedBuildings, pathSources;
 
   function mountGeometry(geometry, alignment) {
     if (geometry === mountedGeometry) return;
@@ -238,6 +241,8 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     });
     map.getSource('fenceSections').setData(collection(sections));
     map.getSource('rails').setData(collection(fence.rails));
+    if (alignment === mountedAlignment) return;
+    mountedAlignment = alignment;
     const projection = window.parkProjection;
     projectedBuildings = window.parkGuide.surveyBuildings.map(({zone, place, ring, base = 0, height = 3}) => {
       const coordinates = ring.map(([x,y]) => {
@@ -249,8 +254,8 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
   }
 
   function updatePathSources(geometry, walk) {
-    if (geometry === pathSources?.geometry && walk?.id === pathSources.walkId) return;
-    pathSources = {geometry,walkId:walk?.id};
+    if (geometry.paths === pathSources?.paths && walk?.id === pathSources.walkId) return;
+    pathSources = {paths:geometry.paths,walkId:walk?.id};
     map.getSource('guestPaths').setData(collection(geometry.paths.map(path => ({
       type:'Feature',properties:{status:path.status,focused:walk?.segments.includes(path.id) ?? false},geometry:{type:'LineString',
         coordinates:path.line.map(ll=>[ll.lng,ll.lat])}
@@ -258,6 +263,20 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     const ends = walk ? [walk.line[0],walk.line[walk.line.length-1]] : [];
     map.getSource('walkEnds').setData(collection(ends.map(ll=>({type:'Feature',properties:{},
       geometry:{type:'Point',coordinates:[ll.lng,ll.lat]}}))));
+  }
+
+  function drawAreas(ids, selected) {
+    const areas = projectedAreas.map(({id,attached,polygon}) => ({type:'Feature',geometry:polygon,
+      properties:attached && ids.has(id) ? {id,chosen:id === selected} : {chosen:false}}));
+    map.getSource('areas').setData(collection(areas));
+  }
+
+  function updateOutlines(geometry) {
+    if (!latest || latest.geometry === geometry) return;
+    latest = {...latest, geometry};
+    if (!ready || stopped) return;
+    mountGeometry(geometry, latest.alignment);
+    drawAreas(new Set(latest.items.map(item => item.id)), latest.selected);
   }
 
   function update(payload) {
@@ -272,15 +291,15 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     }
     const points = [], bounds = new gl.LngLatBounds();
     const ids = new Set(items.map(item => item.id));
-    const areas = projectedAreas.map(({id,attached,polygon}) => ({type:'Feature',geometry:polygon,
-      properties:attached && ids.has(id) ? {id,chosen:id === selected} : {chosen:false}}));
     let target, preferredBearing;
     for (const item of items) {
       const ll = position(item);
       if (!ll) continue;
       const xy = [ll.lng,ll.lat];
       const chosen = item.id === selected;
-      const props = {id:item.id, name:item.name, chosen, gate:item.symbol === 'gate',
+      const observation = window.parkGuide.observationAt(item);
+      const evidence = observation && window.parkGuide.evidenceLabels[observation];
+      const props = {id:item.id, name:item.name + (evidence ? '\n' + evidence : ''), observation, chosen, gate:item.symbol === 'gate',
         rank:item.symbol === 'gate' ? -8 : walk?.landmarkIds.includes(item.id) ? -5 : item.symbol ? 0 : item.service ? 2 : 1};
       if (chosen) {
         target = xy;
@@ -293,7 +312,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       points.push({type:'Feature',properties:props,geometry:{type:'Point',coordinates:xy}});
     }
     map.getSource('points').setData(collection(points));
-    map.getSource('areas').setData(collection(areas));
+    drawAreas(ids, selected);
     const buildings = projectedBuildings.map(({zone:buildingZone,place,base,height,polygon}) => {
       const properties = {chosen:false,base,height};
       if (place && buildingZone === zone && ids.has(place)) {
@@ -423,5 +442,5 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       {layers:['locations','survey-buildings','habitats']}).find(feature=>feature.properties.id);
     if (hit) select(hit.properties.id);
   });
-  return {update,setNavigation,keepMarkerVisible};
+  return {update,updateOutlines,setNavigation,keepMarkerVisible};
 };

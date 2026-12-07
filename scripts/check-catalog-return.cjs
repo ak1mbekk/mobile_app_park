@@ -1,4 +1,4 @@
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -8,8 +8,11 @@ const baseline=process.argv.includes('--baseline');
 
 (async()=>{
   fs.mkdirSync(output,{recursive:true});
-  const browser=await chromium.launch({headless:true,executablePath:process.env.EDGE_PATH||'C:/Program Files (x86)/Microsoft/EdgeCore/158.0.4370.33/msedge.exe'});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXE || process.env.EDGE_PATH});
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  await context.addInitScript(() => document.addEventListener('parkcatalogready', event => {
+    if (Array.isArray(event.detail)) window.testCatalogueSize = event.detail.length;
+  }));
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -19,7 +22,7 @@ const baseline=process.argv.includes('--baseline');
   const visible=page.locator('#animals .animalcard:visible');
   async function catalogue(){
     await animals.waitFor();
-    await page.waitForFunction(()=>document.querySelectorAll('#animals .animalcard').length>6);
+    await page.waitForFunction(()=>window.testCatalogueSize>6);
   }
   async function openSearch(){if(!await search.isVisible())await page.locator('#catalog-search-toggle').click();}
   try{
@@ -37,7 +40,7 @@ const baseline=process.argv.includes('--baseline');
       await search.fill('енот');
       await visible.first().tap();
       await page.locator('#species [data-go^="map/"]:visible').first().tap();await page.locator('#map.current').waitFor();
-      await page.reload();await page.locator('#map.current .p-back').tap();await page.locator('#species.current').waitFor();
+      await page.reload();await page.locator('#map.current .map-home[data-guide-back]').tap();await page.locator('#species.current').waitFor();
       await page.locator('#species.current .p-back').tap();await catalogue();
       assert.equal(await search.inputValue(),'енот');assert.equal(await group().textContent(),'Млекопитающие');
       await visible.first().tap();await page.goBack();await catalogue();await page.goForward();await page.locator('#species.current').waitFor();
@@ -57,8 +60,8 @@ const baseline=process.argv.includes('--baseline');
     if(!baseline){
       await page.getByRole('button',{name:'Птицы',exact:true}).tap();await search.fill('а');
       await page.reload();await catalogue();assert.equal(await search.inputValue(),'а');assert.equal(await group().textContent(),'Птицы');
-      await search.fill('несуществующее');await page.locator('#animals .cat-back[data-go]').tap();
-      await page.locator('#park [data-go="animals"]').first().tap();await catalogue();
+      await search.fill('несуществующее');await page.locator('#animals .cat-back[data-guide-back]').tap();
+      await page.locator('#park.current').waitFor();await page.locator('.z-dock a[href="#animals"]').tap();await catalogue();
       assert.equal(await search.inputValue(),'');assert.equal(await group().textContent(),'Все');
       await page.goto(root+'#species/koshachiy-lemur');await page.locator('#species.current .p-back').tap();await catalogue();assert.equal(await search.inputValue(),'');
       const fresh=await context.newPage();await fresh.goto(root+'#animals');assert.equal(await fresh.locator('#animalSearch').inputValue(),'');await fresh.close();

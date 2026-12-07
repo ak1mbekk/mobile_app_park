@@ -32,7 +32,8 @@ button,input,select{font:inherit}button,a{touch-action:manipulation}button{color
 #map :is(.map-search-close,.map-sheet-close):hover{background:var(--ink);border-color:var(--ink);color:#fff}
 .map-query{height:52px;margin-top:20px;padding:0 14px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
 .map-query svg{width:20px;height:20px;color:var(--fern)}#map #animal-map-query{min-width:0;min-height:0;flex:1;margin:0;padding:0;border:0;border-radius:0;outline:0;background:transparent;color:var(--ink)}
-.map-query input::placeholder{color:#718078}
+.map-query:focus-within{outline:2px solid var(--z-focus);outline-offset:2px}
+.map-query input::placeholder{color:var(--muted);opacity:1}
 #animal-map-matches{margin-top:8px;border-top:1px solid var(--line)}#animal-map-matches button{width:100%;min-height:50px;padding:10px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);text-align:left;cursor:pointer}#animal-map-matches button:hover{color:var(--coral)}
 #map .map-filters{margin:16px 0 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
 #map .map-filters button{min-height:44px;padding:4px 7px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:13px;cursor:pointer}#map .map-filters button:hover{color:var(--ink)}#map .map-filters button[aria-pressed="true"]{background:var(--ink);color:#fff}
@@ -110,6 +111,24 @@ button,input,select{font:inherit}button,a{touch-action:manipulation}button{color
 #animal-map-matches.animal-atlas button strong { font:normal 19px/1.12 Georgia,serif; }
 #animal-map-matches.animal-atlas button small { margin-top:4px; }
 #animal-map-matches.animal-atlas button:hover strong { text-decoration:underline; }
+#map #animal-map-matches .map-search-group { grid-column:1/-1; min-width:0; }
+#map #animal-map-matches .map-search-group-heading {
+  display:flex; align-items:center; gap:12px; min-height:56px; padding:8px;
+}
+#map #animal-map-matches .map-search-group-heading h3 { margin:0; font:var(--z-detail-heading); }
+#map #animal-map-matches button.map-search-match {
+  display:flex; flex-direction:row; align-items:center; gap:12px;
+  min-height:56px; padding:8px; border-bottom:1px solid var(--z-line);
+  border-radius:0; color:var(--z-ink);
+}
+#map #animal-map-matches button.map-search-match:focus-visible { outline-offset:-2px; }
+#map #animal-map-matches .map-search-match img,
+#map #animal-map-matches .map-search-group-heading img {
+  flex:none; width:44px; height:44px; object-fit:cover; margin:0; border-radius:9px;
+}
+#map #animal-map-matches .map-search-match-copy { display:grid; min-width:0; gap:2px; overflow-wrap:anywhere; }
+#map #animal-map-matches .map-search-match-copy strong { font:var(--z-detail-label); }
+#map #animal-map-matches .map-search-match-copy small { margin:0; }
 
 #map #map-search:has(.animal-atlas) .map-query { margin-block:10px; }
 #map #map-search:has(.animal-atlas) .map-filters { margin-block:8px; }
@@ -143,6 +162,19 @@ button,input,select{font:inherit}button,a{touch-action:manipulation}button{color
 }
 #map .map-locate[aria-busy="true"] { color:#215fce; }
 #map .map-status[data-locate] { top:auto; bottom:calc(var(--map-ui-bottom) + var(--map-zoom-stack) + 12px); left:auto; right:calc(var(--map-right-edge) + 56px); max-width:calc(100% - var(--map-left-edge) - var(--map-right-edge) - 56px); }
-#map .map-walk-status { flex-basis:100%; margin:0; color:var(--muted); font-size:13px; line-height:1.35; }
+#map :is(.map-walk-status,.map-walk-moved,.map-walk-note) { flex-basis:100%; margin:0; color:var(--muted); font-size:13px; line-height:1.35; }
+#map #map-route-animals { flex-basis:100%; display:grid; gap:8px; }
+#map .map-species-places { display:grid; }
+#map .map-species-places a {
+  display:flex; align-items:center; min-height:48px; padding:8px 0;
+  border-bottom:1px solid var(--z-line); color:var(--z-link); text-underline-offset:3px;
+}
+#map .place-marker:is(.observed-confirmed,.observed-last-saved)::after {
+  content:'✓'; position:absolute; inset-block-end:-2px; inset-inline-end:-2px;
+  display:grid; place-items:center; width:17px; height:17px; border:1px solid var(--z-paper);
+  border-radius:50%; background:var(--z-link); color:var(--z-paper); font:700 12px/1 var(--z-font);
+  pointer-events:none;
+}
+#map .place-marker.observed-last-saved::after { content:'·'; background:var(--z-muted); }
 #map .map-result[data-navigating] .place-info > :not(.map-place-heading,.map-directions) { display:none; }
 #map .map-result[data-navigating] .map-listen { display:none; }

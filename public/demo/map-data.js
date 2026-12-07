@@ -1,9 +1,10 @@
-import { raster, validBoundaries } from './map-boundary-geometry.js';
+import { raster, validBoundaries, validRing } from './map-boundary-geometry.js';
 import { validGuestPaths } from './map-guest-geometry.js';
 import { parkGuestParkings, parkShuttleStops } from './park-transfer.js';
 
 export const terrainUrl = 'assets/park-landscape.geojson';
 const alignmentKey = 'park-map-alignment';
+const outlineByteLimit = 384 * 1024;
 
 async function readBundledData(file, validate, cache) {
   const controller = new AbortController();
@@ -49,7 +50,7 @@ export function mapPlaces(snapshot) {
     !places.some(place => place.zone === destination.zone &&
       (place.id === destination.id || place.legacyId === destination.id))) : [];
   const transferPlaces = [...parkGuestParkings, ...parkShuttleStops];
-  return [...places.filter(place => !place.name.startsWith('Вольер №') &&
+  return [...places.filter(place => (!place.name.startsWith('Вольер №') || place.species?.length || place.residents?.length) &&
     !transferPlaces.some(point => point.zone === place.zone && point.id === place.id)),
     ...missingDiningDestinations, ...transferPlaces];
 }
@@ -69,6 +70,46 @@ export async function loadMapData(snapshot, {preferSaved = false} = {}) {
     readBundledData('map-guest-paths.json', validGuestPaths, cache),
   ]);
   return {alignment, boundaries, paths};
+}
+
+async function readOutlineResponse(response) {
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return null;
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let bytes = 0, text = '';
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) return JSON.parse(text + decoder.decode());
+      bytes += value.byteLength;
+      if (bytes > outlineByteLimit) {
+        reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, {stream:true});
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function loadEnclosureOutlines(base, signal) {
+  const source = window.parkGuideData;
+  if (!source.phpCatalogue || source.current !== null || !base) return null;
+  const url = source.apiUrl('/api/v1/enclosure-outlines');
+  if (!url) return null;
+  try {
+    const response = await fetch(url, {cache:'no-store', credentials:'omit', redirect:'error', signal});
+    const data = await readOutlineResponse(response);
+    if (data?.raster !== raster || !data.enclosures || typeof data.enclosures !== 'object' || Array.isArray(data.enclosures)) return null;
+    const outlines = Object.fromEntries(Object.keys(base.enclosures)
+      .filter(key => Object.hasOwn(data.enclosures, key) && validRing(data.enclosures[key]))
+      .map(key => [key, data.enclosures[key]]));
+    return Object.keys(outlines).length ? outlines : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadMapTerrain() {

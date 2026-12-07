@@ -1,6 +1,7 @@
 import { parkTransfer, shuttleDepartures } from './park-transfer.js';
 
-const placeRoute = place => '#map/' + place.zone + '/' + place.id;
+export const placeRoute = (place, animal = '') =>
+  '#map/' + place.zone + '/' + place.id + (animal ? '/animal/' + animal : '');
 
 export function routeMarker(kind, place) {
   const marker = document.createElement(place ? 'a' : 'span');
@@ -63,9 +64,9 @@ export function createTransferPanel(host) {
   }
   schedule.addEventListener('toggle',renderSchedule);
 
-  function update(zone, mode, target) {
+  function update(zone, mode, target, animal = '') {
     const route = '#map/' + zone;
-    const suffix = target ? '/to/' + target.id : '';
+    const suffix = target ? '/to/' + target.id + (animal ? '/animal/' + animal : '') : '';
     const opening = mode && panel.hidden;
     const focusOnClose = !mode && !panel.hidden && panel.contains(document.activeElement);
     panel.hidden = !mode;
@@ -90,8 +91,8 @@ export function createTransferPanel(host) {
     }
     targetLink.hidden = !target;
     if (target) {
-      targetLink.href = '#map/' + target.zone + '/' + target.id;
-      targetLink.textContent = 'После приезда · ' + target.name;
+      targetLink.href = placeRoute(target,animal);
+      targetLink.textContent = 'После приезда · ' + (window.parkGuide.speciesName?.(animal) || target.name);
     }
     if (opening) panel.querySelector('h2').focus({preventScroll:true});
     if (focusOnClose) trigger.focus({preventScroll:true});

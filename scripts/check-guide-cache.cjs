@@ -173,6 +173,20 @@ test('schema-invalid JSON cannot overwrite the last valid programme', async () =
   assert.equal(writes, 0);
 });
 
+test('invalid species facts keep the saved descriptions available offline', async () => {
+  let writes = 0;
+  const saved = JSON.stringify({ karakal:{description:'Каракал охотится на мелких животных.',diet:'Грызуны и птицы.'} });
+  const app = worker({
+    fetch: async () => Response.json({ karakal:{description:'Другой текст',diet:['Грызуны']} }),
+    saved: () => new Response(saved),
+    put: async () => { writes++; },
+  });
+  const {response, settled} = app.request('species-facts.json');
+  assert.equal(await (await response).text(), saved);
+  await settled();
+  assert.equal(writes, 0);
+});
+
 test('a stalled network request with a saved copy is cancelled', async () => {
   const app = worker({
     fetch: async (_url, {signal}) => new Promise((_, reject) => {

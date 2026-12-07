@@ -9,10 +9,11 @@
     document.dispatchEvent(new CustomEvent('conceptscreen', {detail:'map'}));
   }
 
-  window.conceptReplace = route => {
+  window.conceptReplace = (route, {announce = true} = {}) => {
     const next = '#' + route;
     if (location.hash !== next) history.replaceState(history.state, '', next);
-    announceMap();
+    if (announce) announceMap();
+    else announcedUrl = location.href;
   };
 
   window.conceptGo = route => {
@@ -60,6 +61,7 @@
       .catch(() => { /* Place names and the built-in markers also work offline. */ });
   }
   loadCatalogue();
+  document.addEventListener('parkcataloguechanged', loadCatalogue);
   window.parkGuideData.subscribe(source => {
     if (source) applyCatalogue(source.animals);
     else if (source === false) applyCatalogue([]);

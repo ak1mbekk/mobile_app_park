@@ -255,6 +255,7 @@
   }
   window.parkGuideData.ready.then(syncDirectory);
   window.parkGuideData.subscribe(syncDirectory);
+  document.addEventListener('parkspecieslocationschanged', () => syncDirectory(window.parkGuideData.current));
   const stopPath = point => point.zone + '/' + point.id;
   const search = document.getElementById('audio-search');
   const clear = document.getElementById('audio-search-clear');
@@ -335,7 +336,7 @@
         const key = keyForPlace(point);
         const route = stopPath(point);
         addToCard([key], cards, {
-          mapHref: 'map.html#map/' + route,
+          mapHref: 'map.html#map/' + route + (point.species?.includes(key) ? '/animal/' + key : ''),
           storyHref: selected ? undefined : '#audio/' + route,
         });
       }

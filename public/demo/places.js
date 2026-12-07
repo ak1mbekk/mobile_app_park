@@ -231,7 +231,7 @@
     'enot-poloskun':'assets/avatar-raccoon.webp',
     'zubr':'assets/avatar-bison.webp'
   };
-  const speciesPortrait=slug=>markerPortraits[slug]||window.parkGuide.speciesPhoto?.(slug);
+  const speciesPortrait=slug=>markerPortraits[slug]||window.parkGuide.speciesPhoto?.(slug)||mapResident(slug)?.photo;
   // Each facility has its own silhouette. Enclosures share one rim in both map views.
   const serviceGlyphs={
     pizza:'M3 3Q14 2 21 12L5 21z M4 7Q12 6 17 12 M8 11h.1 M11 14h.1 M7 16h.1',
@@ -325,11 +325,108 @@
     return /^\d+(?:\.\d+)?(?:[-–]\d+(?:\.\d+)?)?$/.test(place.id) ? 'Вольер № ' + place.id : place.name;
   }
   const localPlaces=[...places,...numberedEnclosures,...cafes].sort(byZoneAndNumber);
+  const placeKey = ({zone,id}) => zone + '/' + id;
+  const enclosureKeys = new Set(localPlaces.filter(place => !place.service && /^\d{1,3}(?:\.\d{1,2})?$/.test(place.id)).map(placeKey));
+  const isKnownEnclosure = (zone,id) => enclosureKeys.has(zone + '/' + id);
+  let locationSnapshot, observationSnapshot, updatedPlaces = localPlaces;
+  const mapResidents = new Map(), residentSlugs = new Map();
+  let residentsRequest;
+  const nameKey = name => name.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const mapResident = slug => mapResidents.get(slug);
+  const mapResidentSlug = name => residentSlugs.get(nameKey(name));
+
+  function loadMapResidents() {
+    if (residentsRequest || location.protocol === 'file:') return;
+    residentsRequest = fetch('map-resident-species.json').then(response => {
+      if (!response.ok) throw Error('Map residents unavailable');
+      return response.json();
+    }).then(data => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('Invalid map resident names');
+      for (const [slug,animal] of Object.entries(data)) {
+        if (!/^[a-z0-9._()-]{1,120}$/.test(slug) || typeof animal?.name !== 'string' || !animal.name.trim()) continue;
+        const name = animal.name.trim();
+        const photo = typeof animal.photo === 'string' && /^assets\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:webp|jpe?g|png)$/i.test(animal.photo)
+          ? animal.photo : undefined;
+        mapResidents.set(slug,{name,photo});
+        residentSlugs.set(nameKey(name),slug);
+      }
+      locationSnapshot = observationSnapshot = undefined;
+      document.dispatchEvent(new Event('parkmapresidentsready'));
+    }).catch(() => { residentsRequest = undefined; });
+  }
+
+  function hasSpecies(place, slug) {
+    if (place.species?.includes(slug)) return true;
+    if (window.parkGuideData?.live || Object.hasOwn(window.parkGuideData?.speciesLocations ?? {},slug)) return false;
+    return place.residents?.some(name => mapResidentSlug(name) === slug);
+  }
+
+  function locationEvidence(place, slug) {
+    const data = window.parkGuideData;
+    if (data?.live) return '';
+    const whenConfirmed = data?.speciesLocationsStatus === 'last-saved' ? 'last-saved' : 'confirmed';
+    const complete = mapResidents.has(slug) && data?.speciesLocations?.[slug];
+    const matchesPlace = target => target.zone === place.zone && target.id === place.id;
+    if (Array.isArray(complete)) return complete.some(matchesPlace) ? whenConfirmed : '';
+    const observed = data?.observedSpeciesLocations?.[slug];
+    if (observed?.length) return observed.some(matchesPlace) ? whenConfirmed : 'scheme';
+    return mapResidents.has(slug) && hasSpecies(place,slug) ? 'scheme' : '';
+  }
+
+  const evidenceLabels = {scheme:'По схеме парка',confirmed:'Подтверждённое место','last-saved':'Сохранённое место'};
+  function observationAt(place) {
+    return place.species?.map(slug => locationEvidence(place,slug))
+      .find(evidence => evidence === 'confirmed' || evidence === 'last-saved') || '';
+  }
+
+  function localPlacesWithLocations(snapshot, observations) {
+    if (!snapshot && !observations) return localPlaces;
+    if (snapshot === locationSnapshot && observations === observationSnapshot) return updatedPlaces;
+    locationSnapshot = snapshot;
+    observationSnapshot = observations;
+    const overrides = new Map(), speciesByPlace = new Map();
+    function linkPlaces(slug, targets, replace) {
+      if (!targets.every(({zone,id}) => isKnownEnclosure(zone,id))) return;
+      const keys = new Set(targets.map(placeKey));
+      if (replace) overrides.set(slug,keys);
+      for (const key of keys) {
+        if (!speciesByPlace.has(key)) speciesByPlace.set(key,[]);
+        speciesByPlace.get(key).push(slug);
+      }
+    }
+    for (const [slug,targets] of Object.entries(snapshot ?? {})) linkPlaces(slug,targets,true);
+    for (const [slug,targets] of Object.entries(observations ?? {})) linkPlaces(slug,targets,false);
+    updatedPlaces = localPlaces.map(place => {
+      const key = placeKey(place);
+      const original = place.species ?? [];
+      const species = original.filter(slug => !overrides.has(slug) || overrides.get(slug).has(key));
+      for (const slug of speciesByPlace.get(key) ?? []) if (!species.includes(slug)) species.push(slug);
+      const originalResidents = place.residents ?? [];
+      const residents = originalResidents.filter(name => {
+        const slug = mapResidentSlug(name);
+        return !overrides.has(slug) || overrides.get(slug).has(key);
+      });
+      const removedResidents = residents.length !== originalResidents.length;
+      if (!removedResidents && original.length === species.length && original.every((slug,index) => slug === species[index])) return place;
+      if (!removedResidents && original.every(slug => species.includes(slug))) {
+        const detail = place.detail?.replace(/\s*Виды не указаны\.$/,'');
+        return {...place,species,detail};
+      }
+      // Old printed names and descriptions can list a species that has left the enclosure.
+      const {detail,keywords,audioStory,...base} = place;
+      return {...base, name:locationLabel(place), species,residents};
+    });
+    return updatedPlaces;
+  }
+
   const noFacilities=[];
   window.parkGuide={
-    serviceGlyphs,locationLabel,zones,markerFace,speciesPortrait,bindMarkerHitChooser,legacyCafeIds,surveyBuildings,
-    diningDestinations,
-    get places(){return window.parkGuideData?.current?.places ?? localPlaces;},
+    serviceGlyphs,locationLabel,zones,markerFace,speciesPortrait,bindMarkerHitChooser,legacyCafeIds,surveyBuildings,isKnownEnclosure,
+    diningDestinations,mapResident,mapResidentSlug,loadMapResidents,hasSpecies,locationEvidence,evidenceLabels,observationAt,
+    get places(){
+      const data = window.parkGuideData;
+      return data?.current?.places ?? localPlacesWithLocations(data?.speciesLocations,data?.observedSpeciesLocations);
+    },
     get geoFacilities(){return window.parkGuideData?.live ? noFacilities : geoFacilities;}
   };
 })();

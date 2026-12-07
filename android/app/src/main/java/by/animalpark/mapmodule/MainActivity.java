@@ -20,7 +20,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (BuildConfig.PARK_VISITOR_GUIDE || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
 
         var preferences = getPreferences(MODE_PRIVATE);
         if (preferences.getBoolean(NOTIFICATIONS_REQUESTED, false)) return;

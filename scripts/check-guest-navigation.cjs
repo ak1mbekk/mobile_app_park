@@ -5,7 +5,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const url = process.env.PARK_MAP_URL || 'http://127.0.0.1:8170/demo/map.html';
 const guestPaths = JSON.parse(readFileSync(require.resolve('../public/demo/map-guest-paths.json'),'utf8'));
 const {paths} = guestPaths;
-const unavailable = 'К месту назначения нет подтверждённой гостевой дорожки.';
+const schemeOnly = 'Место показано на схеме. В этой зоне пока нет подтверждённых гостевых дорожек.';
 
 function confirmForestForTest(page) {
   const confirmed = paths.map(path => path.zone === 2 && path.status === 'mapped' ? {...path,status:'open'} : path);
@@ -176,8 +176,10 @@ async function offlineRoutes(browser) {
     await context.setGeolocation(forestStart);
     await page.getByRole('button',{name:'Лясныя таямніцы'}).click();
     await page.evaluate(() => { location.hash = '#map/2/6'; });
-    await page.getByRole('button',{name:'Проложить маршрут'}).click();
-    await page.getByText(unavailable,{exact:true}).waitFor();
+    await page.getByText(schemeOnly,{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Проложить маршрут'}).count(),0);
+    await page.getByRole('button',{name:'Путь из другой зоны'}).click();
+    await page.getByText('К месту назначения нет подтверждённой гостевой дорожки.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Завершить маршрут'}).count(),0);
     assert.equal(await page.evaluate(() => navigator.onLine),false);
     console.log('Offline walking works on confirmed paths and excludes schematic forest paths.');
@@ -229,12 +231,13 @@ async function checkParkTransfer(browser, offline) {
       await page.getByRole('link',{name,exact:true}).click();
       await page.waitForURL('**/map.html#map/'+zone+'/park-shuttle-stop');
       await page.getByRole('heading',{name,exact:true}).waitFor();
-      await page.getByRole('button',{name:'Проложить маршрут'}).click();
       if (zone === 1) {
+        await page.getByRole('button',{name:'Проложить маршрут'}).click();
         await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
         await page.getByText(/^Пешком \d+ м$/).waitFor();
       } else {
-        await page.getByText(unavailable,{exact:true}).waitFor();
+        await page.getByText(schemeOnly,{exact:true}).waitFor();
+        assert.equal(await page.getByRole('button',{name:'Проложить маршрут'}).count(),0);
       }
       await page.goBack();
       await page.locator('[data-transfer-info="bus"]').waitFor();
@@ -297,18 +300,19 @@ async function checkWalkBetweenPlaces(browser, {zone, destination, origin, offli
       await context.setOffline(true);
       await page.reload();
     }
-    await page.getByRole('button',{name:/Откуда Моё местоположение/}).click();
-    const picker = page.locator('#map-search');
-    await picker.getByRole('heading',{name:'Откуда',exact:true}).waitFor();
-    await picker.getByRole('searchbox').fill(origin);
-    await picker.getByRole('button',{name:origin,exact:true}).click();
     if (zone === 1) {
+      await page.getByRole('button',{name:/Откуда Моё местоположение/}).click();
+      const picker = page.locator('#map-search');
+      await picker.getByRole('heading',{name:'Откуда',exact:true}).waitFor();
+      await picker.getByRole('searchbox').fill(origin);
+      await picker.getByRole('button',{name:origin,exact:true}).click();
       await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
       await page.getByText(/^Пешком \d+ м$/).waitFor();
       await page.locator('.map-route-marker[data-marker="start"]').waitFor();
       await page.locator('.map-route-marker[data-marker="finish"]').waitFor();
     } else {
-      await page.getByText(unavailable,{exact:true}).waitFor();
+      await page.getByText(schemeOnly,{exact:true}).waitFor();
+      assert.equal(await page.getByRole('button',{name:/Откуда/}).count(),0);
       assert.equal(await page.locator('.map-route-marker[data-marker="finish"]').count(),0);
     }
     assert.equal(await page.evaluate(() => window.requestedLocation),false);
@@ -319,13 +323,83 @@ async function checkWalkBetweenPlaces(browser, {zone, destination, origin, offli
   }
 }
 
-async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, animal, offline}) {
+async function checkMapSearch(browser) {
+  const context = await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true,
+    serviceWorkers:'block',reducedMotion:'reduce'});
+  try {
+    const page = await context.newPage();
+    const drawer = page.locator('#map-search');
+    const query = drawer.getByRole('searchbox');
+    await page.goto(url + '?view=2d#map/1');
+    await page.getByRole('button',{name:'Найти животное или место'}).click();
+    await query.fill('лань');
+    const matches = drawer.getByRole('group',{name:'Европейская лань'});
+    const first = matches.getByRole('button',{name:/Вольер № 3\b.*Лясныя таямніцы/});
+    const second = matches.getByRole('button',{name:/Вольер № 10\b.*Лясныя таямніцы/});
+    await first.waitFor();
+    assert.equal(await matches.getByRole('heading',{name:'Европейская лань'}).count(),1);
+    assert.equal(await matches.locator('img').count(),1);
+    const list = await drawer.locator('#animal-map-matches').boundingBox();
+    for (const row of [first,second]) {
+      const box = await row.boundingBox();
+      assert(box && box.height >= 48 && box.height < 95);
+      assert(box.y >= list.y && box.y + box.height <= list.y + list.height + 1);
+    }
+    assert.match(await first.textContent(),/Венгерский степной скот/i);
+    assert.match(await second.textContent(),/Тарпановидная лошадь/i);
+    await query.press('Tab');
+    assert.equal(await first.evaluate(el=>document.activeElement===el),true);
+    await first.press('Enter');
+    await page.waitForURL('**/map.html?view=2d#map/2/3/animal/evropeyskaya-lan');
+    const place = page.locator('.map-result');
+    await place.getByRole('heading',{name:'Европейская лань'}).waitFor();
+    assert.match(await place.locator('.map-place-heading p').textContent(),/Вольер № 3\b/);
+    await place.getByText(schemeOnly,{exact:true}).waitFor();
+    assert.equal(await place.getByRole('button',{name:'Проложить маршрут'}).count(),0);
+    await place.getByRole('button',{name:'Путь из другой зоны'}).waitFor();
+    await place.getByRole('button',{name:'Закрыть карточку места'}).click();
+    assert.equal(await query.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await query.inputValue(),'лань');
+    await second.click();
+    await page.waitForURL('**/map.html?view=2d#map/2/10/animal/evropeyskaya-lan');
+    await place.getByRole('heading',{name:'Европейская лань'}).waitFor();
+    assert.match(await place.locator('.map-place-heading p').textContent(),/Вольер № 10\b/);
+    await place.getByRole('button',{name:'Закрыть карточку места'}).click();
+    await query.fill('');
+    await drawer.getByRole('button',{name:'Животные',exact:true}).click();
+    await drawer.getByRole('heading',{name:'Животные парка'}).waitFor();
+    assert.equal(await drawer.locator('.animal-atlas').count(),1);
+    await query.fill('лань');
+    await matches.waitFor();
+    assert.equal(await matches.getByRole('button').count(),2);
+    assert.equal(await drawer.locator('.animal-atlas').count(),0);
+    for (const theme of ['light','dark']) {
+      const ratio = await query.evaluate((input,theme)=>{
+        document.documentElement.classList.toggle('dark',theme==='dark');
+        const colours = [getComputedStyle(input,'::placeholder').color,
+          getComputedStyle(input.closest('label')).backgroundColor];
+        const lum = colours.map(colour=>colour.match(/\d+/g).slice(0,3).map(Number)
+          .map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+          .reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0)).sort((a,b)=>a-b);
+        return (lum[1]+.05)/(lum[0]+.05);
+      },theme);
+      assert(ratio >= 4.5,`Search placeholder contrast is ${ratio} in ${theme}`);
+    }
+    console.log('Compact map search, both deer enclosures, keyboard return, discovery grid and placeholder contrast passed.');
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, animal, slug, offline}) {
   const context = await browser.newContext({viewport:{width:390,height:844},permissions:['geolocation'],
     serviceWorkers:offline ? 'allow' : 'block'});
   try {
     const page = await context.newPage();
     if (zone === 2) await confirmForestForTest(page);
-    const destination = '#map/' + (3 - zone) + '/' + target;
+    const animalSuffix = '/animal/' + slug;
+    const destination = '#map/' + (3 - zone) + '/' + target + animalSuffix;
+    const destinationAction = zone === 1 ? 'Путь из другой зоны' : 'Проложить маршрут';
     await page.goto(url+destination);
     const outsideExit = await coordinates(page,arrival);
     await context.setGeolocation(await coordinates(page,from));
@@ -335,7 +409,7 @@ async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, 
       await context.setOffline(true);
       await page.reload();
     }
-    await page.getByRole('button',{name:'Проложить маршрут'}).click();
+    await page.getByRole('button',{name:destinationAction}).click();
     await page.waitForURL('**/map.html#map/'+zone+'/'+exit);
     await page.getByText(/^До выхода · \d+ м$/).waitFor();
     const onward = page.getByRole('link',{name:'Автобус или машина'});
@@ -343,16 +417,16 @@ async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, 
     await context.setGeolocation(outsideExit);
     await page.getByText('Вы у выхода.',{exact:true}).waitFor();
     await onward.click();
-    await page.waitForURL('**/map.html#map/'+zone+'/directions/to/'+target);
+    await page.waitForURL('**/map.html#map/'+zone+'/directions/to/'+target+animalSuffix);
     const continuation = page.getByRole('link',{name:'После приезда · '+animal});
     await continuation.waitFor();
     await page.getByRole('link',{name:'На машине',exact:true}).click();
-    await page.waitForURL('**/map.html#map/'+zone+'/directions/car/to/'+target);
+    await page.waitForURL('**/map.html#map/'+zone+'/directions/car/to/'+target+animalSuffix);
     const park = zone === 1 ? 'Казачны мір' : 'Лясныя таямніцы';
     assert.match(await page.locator('.map-transfer-points [data-marker="start"] strong').innerText(),new RegExp(park));
     await continuation.click();
     await page.waitForURL('**/map.html'+destination);
-    await page.getByRole('button',{name:'Проложить маршрут'}).waitFor();
+    await page.getByRole('button',{name:destinationAction}).waitFor();
     console.log('Walk to the exit and transfer from zone',zone,offline ? 'offline' : 'online');
   } finally {
     await context.close();
@@ -364,6 +438,7 @@ async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, 
   const browser = await chromium.launch({executablePath:process.env.BROWSER_EXE,
     args:['--no-proxy-server','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try {
+    await checkMapSearch(browser);
     await run(browser,{flat:false,zone:1,id:'36',pixels:[[234,1389],[216,1384]],width:555});
     await run(browser,{flat:false,zone:1,id:'cafe-13',pixels:[[234,1389],[216,1384]],width:390});
     await run(browser,{flat:true,zone:2,id:'6',pixels:[[1056,2178],[1033,2171]],width:390});
@@ -373,8 +448,8 @@ async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, 
     await checkParkTransfer(browser,true);
     await checkWalkBetweenPlaces(browser,{zone:1,destination:'36',origin:'Альпака',offline:false});
     await checkWalkBetweenPlaces(browser,{zone:2,destination:'6',origin:'Голубой баран',offline:true});
-    await checkWalkToTransfer(browser,{zone:1,exit:'exit',from:[382.801,1100.838],arrival:[221.976,1386.684],target:'6',animal:'Альпака',offline:true});
-    await checkWalkToTransfer(browser,{zone:2,exit:'entrance',from:[1056,2178],arrival:[940.415,1746.495],target:'36',animal:'Капибара',offline:false});
+    await checkWalkToTransfer(browser,{zone:1,exit:'exit',from:[382.801,1100.838],arrival:[221.976,1386.684],target:'6',animal:'Альпака',slug:'alpaka',offline:true});
+    await checkWalkToTransfer(browser,{zone:2,exit:'entrance',from:[1056,2178],arrival:[940.415,1746.495],target:'36',animal:'Капибара',slug:'kapibara',offline:false});
   } finally {
     await browser.close();
   }
