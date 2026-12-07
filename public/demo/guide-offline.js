@@ -1,5 +1,6 @@
 (() => {
   const button = document.getElementById('save-profile-guide');
+  const title = document.getElementById('profile-offline-title');
   const status = document.getElementById('profile-offline-status');
   const card = button?.closest('.profile-offline');
   const downloadLimit = 12000;
@@ -20,8 +21,9 @@
   let updateRetry;
 
   function report(state, text) {
-    if (!button || !status) return;
+    if (!button || !status || !title) return;
     const available = state === 'saved' || state === 'updating';
+    title.textContent = available ? 'Путеводитель скачан' : 'Путеводитель офлайн';
     if (card) card.dataset.state = state;
     status.dataset.state = state;
     status.textContent = text;

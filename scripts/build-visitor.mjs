@@ -34,6 +34,17 @@ function androidVersionCode() {
 }
 
 const config = visitorConfig();
+const signIn = process.env.PARK_GUIDE_TICKET_SIGN_IN_URL?.trim();
+const tickets = process.env.PARK_GUIDE_MY_TICKETS_URL?.trim();
+if (signIn || tickets) {
+  // Only public entry points may be embedded in the visitor app.
+  for (const address of [signIn, tickets]) {
+    const url = address && URL.canParse(address) ? new URL(address) : null;
+    assert(url?.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash,
+      'Set both ticket portal URLs to public HTTPS entry points without credentials, query strings or fragments');
+  }
+  config.ticketPortal = {signIn, tickets};
+}
 const requestedVersionCode = androidVersionCode();
 const output = join(root, 'dist', 'visitor');
 mkdirSync(output, {recursive:true});

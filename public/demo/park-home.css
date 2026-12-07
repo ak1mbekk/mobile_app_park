@@ -189,13 +189,20 @@ body.in-guide.guide-header-hidden > .guide-header { display:none; }
 .visit-fact :is(p,address) { margin:0; font:var(--z-detail-body); }
 .visit-fact .visit-fact-note { color:var(--z-muted); font:400 .875rem/1.35 var(--z-font); }
 .visit-fact time { font-variant-numeric:tabular-nums; white-space:nowrap; }
-:is(#visit,#profile) .guide-link-list .guide-link-row {
+:is(#visit,#profile,#sign-in,#tickets) .guide-link-list .guide-link-row {
   min-height:max(60px,var(--z-touch-size));
   gap:var(--z-card-gap);
 }
 .profile-tickets h2 { margin:0; font:var(--z-detail-heading); }
 .profile-tickets p { margin:var(--z-related-gap) 0 var(--z-card-gap); color:var(--z-muted); font:var(--z-detail-body); }
-#profile .profile-tickets .guide-link-row { grid-template-columns:var(--z-control-icon) minmax(0,1fr); }
+#tickets .profile-tickets .guide-link-row { grid-template-columns:var(--z-control-icon) minmax(0,1fr); }
+:is(#sign-in,#tickets) .profile-content > p { margin:0; color:var(--z-muted); }
+.ticket-portal-link:not([hidden]) {
+  display:flex; align-items:center; justify-content:space-between; gap:var(--z-card-gap);
+  min-height:var(--z-touch-size); padding:var(--z-card-gap) var(--z-gutter); border-radius:12px;
+  background:var(--z-map-fill); color:var(--z-on-map); font:var(--z-primary-label); text-decoration:none;
+}
+.ticket-portal-link .p-icon { flex:none; }
 .profile-privacy {
   display:inline-flex; align-items:center; gap:var(--z-related-gap); justify-self:start;
   min-height:var(--z-touch-size); color:var(--z-link); font:400 .875rem/1.4 var(--z-font);

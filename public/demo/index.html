@@ -17,7 +17,7 @@
 <link rel="manifest" href="guide.webmanifest">
 <link rel="stylesheet" href="base.css"><link rel="stylesheet" href="visitor.css">
 <link rel="stylesheet" href="vendor/park-menu/menu.css"><link rel="stylesheet" href="guide-shell.css"><link rel="stylesheet" href="catalog-editorial.css">
-<link rel="stylesheet" href="park-home.css?v=profile3">
+<link rel="stylesheet" href="park-home.css?v=profile4">
 <link rel="stylesheet" href="guide-ui.css">
 <link rel="stylesheet" href="feedings.css">
 </head><body class="in-guide">
@@ -304,9 +304,53 @@
       </span>
       <button class="profile-offline-action" id="save-profile-guide" type="button" aria-describedby="profile-offline-status">Сохранить для прогулки</button>
     </section>
-    <section class="profile-tickets" aria-labelledby="profile-tickets-title">
-      <h2 id="profile-tickets-title">Уже купили билет?</h2>
-      <p>На входе можно показать электронный билет с телефона. Если не можете найти билет после оплаты, свяжитесь с парком.</p>
+    <nav aria-label="Билетный кабинет">
+      <ul class="guide-link-list" role="list">
+        <li><a class="guide-link-row" href="#sign-in">
+          <svg aria-hidden="true"><use href="#profile-person"/></svg><span>Вход</span><svg aria-hidden="true"><use href="#z-arrow"/></svg>
+        </a></li>
+        <li><a class="guide-link-row" href="#tickets">
+          <svg aria-hidden="true"><use href="#z-ticket"/></svg><span>Мои билеты</span><svg aria-hidden="true"><use href="#z-arrow"/></svg>
+        </a></li>
+      </ul>
+    </nav>
+    <a class="profile-privacy" href="https://animal-park.by/privacy.pdf" target="_blank" rel="noopener noreferrer">
+      Политика конфиденциальности парка · PDF
+      <svg class="p-icon" aria-hidden="true"><use href="#guide-external"/></svg>
+    </a>
+    <img class="dock-mascot" src="assets/park-dock-raccoon.webp" width="540" height="225" alt="">
+  </div>
+</section>
+<section id="sign-in" class="screen visitor-screen" aria-labelledby="sign-in-title">
+  <div class="p-content profile-content">
+    <header class="guide-detail-header">
+      <button class="p-back" type="button" data-guide-back="profile" aria-label="Назад"><svg class="p-icon" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
+      <h1 id="sign-in-title" class="p-title">Вход</h1>
+    </header>
+    <p data-portal-fallback>Вход в билетный кабинет пока недоступен. Если вы уже купили билет, откройте раздел «Мои билеты».</p>
+    <a class="ticket-portal-link" data-ticket-portal="signIn" target="_blank" rel="noopener noreferrer" hidden>
+      Войти на сайте билетной системы <svg class="p-icon" aria-hidden="true"><use href="#guide-external"/></svg>
+    </a>
+    <ul class="guide-link-list" role="list">
+      <li><a class="guide-link-row" href="#tickets">
+        <svg aria-hidden="true"><use href="#z-ticket"/></svg><span>Мои билеты</span><svg aria-hidden="true"><use href="#z-arrow"/></svg>
+      </a></li>
+    </ul>
+  </div>
+</section>
+<section id="tickets" class="screen visitor-screen" aria-labelledby="tickets-title">
+  <div class="p-content profile-content">
+    <header class="guide-detail-header">
+      <button class="p-back" type="button" data-guide-back="profile" aria-label="Назад"><svg class="p-icon" aria-hidden="true"><use href="#aki-arrow"/></svg></button>
+      <h1 id="tickets-title" class="p-title">Мои билеты</h1>
+    </header>
+    <p data-portal-fallback>Приложение пока не получает заказы с сайта парка. Если билет уже у вас, откройте его на телефоне и покажите на входе.</p>
+    <a class="ticket-portal-link" data-ticket-portal="tickets" target="_blank" rel="noopener noreferrer" hidden>
+      Открыть мои билеты на сайте <svg class="p-icon" aria-hidden="true"><use href="#guide-external"/></svg>
+    </a>
+    <section class="profile-tickets" aria-labelledby="ticket-help-title">
+      <h2 id="ticket-help-title">Не можете найти билет?</h2>
+      <p>Если заказ оплачен, а билета под рукой нет, свяжитесь с парком.</p>
       <ul class="guide-link-list" role="list">
         <li><a class="guide-link-row" href="mailto:support@animal-park.by">
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#profile-mail"/></svg>
@@ -318,11 +362,6 @@
         </a></li>
       </ul>
     </section>
-    <a class="profile-privacy" href="https://animal-park.by/privacy.pdf" target="_blank" rel="noopener noreferrer">
-      Политика конфиденциальности парка · PDF
-      <svg class="p-icon" aria-hidden="true"><use href="#guide-external"/></svg>
-    </a>
-    <img class="dock-mascot" src="assets/park-dock-raccoon.webp" width="540" height="225" alt="">
   </div>
 </section>
 <section id="visitor" class="screen visitor-screen" aria-labelledby="visit-title"><div class="p-content visitor-info">
@@ -418,7 +457,7 @@
     syncDockHeight();
     if ('ResizeObserver' in window) new ResizeObserver(syncDockHeight).observe(dock, {box:'border-box'});
     const tabByScreen = {species:'animals', animal:'animals', audio:'park',
-      visit:'park', tours:'park', feed:'park', visitor:'park'};
+      visit:'park', tours:'park', feed:'park', visitor:'park', 'sign-in':'profile', tickets:'profile'};
     const visitor = document.getElementById('visitor');
     const visitorHeading = visitor.querySelector('h1');
     const visitorOverview = visitor.querySelector('.visit-guide-list');
@@ -442,10 +481,6 @@
     }
 
     window.showGuideScreen = (route, subsection) => {
-      if (route === 'sign-in') {
-        history.replaceState(history.state, '', '#profile');
-        route = 'profile';
-      }
       const active = screens.find(screen => screen.id === route) || screens[0];
       if (active === visitor) showVisitorTopic(subsection);
       for (const screen of screens) screen.classList.toggle('current',screen === active);

@@ -69,11 +69,10 @@ async function checkFirstScreen(browser) {
   try {
     // The first paint must use the requested screen before the rest of the app starts.
     await page.route('**/park-home.js',route => route.fulfill({contentType:'application/javascript',body:''}));
-    for (const hash of ['profile','sign-in']) {
+    for (const hash of ['profile','sign-in','tickets']) {
       await page.goto('about:blank');
       await page.goto(new URL('index.html#' + hash,base).href);
-      await page.waitForURL('**/index.html#profile');
-      assert.equal(await page.locator('main > .screen.current').getAttribute('id'),'profile');
+      assert.equal(await page.locator('main > .screen.current').getAttribute('id'),hash);
       await activeTab(page,'Профиль');
     }
   } finally {
@@ -85,17 +84,32 @@ async function checkGuestActions(browser) {
   const page = await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   try {
     await page.goto(new URL('index.html#park',base).href);
-    await page.evaluate(() => { location.hash = 'sign-in'; });
-    await page.waitForURL('**/index.html#profile');
+    await page.locator('.slide-tabs a[href="#profile"]').tap();
     await activeTab(page,'Профиль');
     const profile = page.locator('#profile.current');
-    assert(await profile.getByRole('heading',{name:'Уже купили билет?'}).isVisible());
-    assert.equal(await profile.getByRole('link',{name:/Написать в поддержку/}).getAttribute('href'),'mailto:support@animal-park.by');
-    assert.equal(await profile.getByRole('link',{name:/Позвонить в парк/}).getAttribute('href'),'tel:+375293031717');
     const policy = profile.getByRole('link',{name:/Политика конфиденциальности/});
     assert.equal(await policy.getAttribute('href'),'https://animal-park.by/privacy.pdf');
     assert.equal(await policy.getAttribute('target'),'_blank');
-    assert.equal(await profile.locator('[aria-disabled=true], a[href="#sign-in"]').count(),0);
+    for (const [label,hash] of [['Вход','sign-in'],['Мои билеты','tickets']]) {
+      const link = profile.getByRole('link',{name:label,exact:true});
+      assert.equal(await link.getAttribute('href'),'#' + hash);
+      await link.tap();
+      const screen = page.locator('#' + hash + '.current');
+      await screen.waitFor();
+      await activeTab(page,'Профиль');
+      assert.equal(await screen.locator('a[data-ticket-portal][href]').count(),0);
+      if (hash === 'sign-in') {
+        await screen.locator('a[href="#tickets"]').tap();
+        await page.locator('#tickets.current').waitFor();
+        await page.goBack();
+        await screen.waitFor();
+      } else {
+        assert.equal(await screen.locator('a[href^="mailto:"]').getAttribute('href'),'mailto:support@animal-park.by');
+        assert.equal(await screen.locator('a[href^="tel:"]').getAttribute('href'),'tel:+375293031717');
+      }
+      await screen.locator('[data-guide-back]').tap();
+      await profile.waitFor();
+    }
     await page.goBack();
     await activeTab(page,'Главная');
 
@@ -124,12 +138,37 @@ async function checkGuestActions(browser) {
   } finally { await page.close(); }
 }
 
+async function checkConfiguredTicketPortal(browser) {
+  const page = await browser.newPage({serviceWorkers:'block'});
+  const ticketPortal = {signIn:'https://tickets.example.org/login',tickets:'https://tickets.example.org/orders'};
+  try {
+    await page.route(/\/guide-config\.js(?:\?|$)/,route => route.fulfill({
+      contentType:'application/javascript',
+      body:'window.parkGuideConfig = ' + JSON.stringify({mode:'web',ticketPortal})
+    }));
+    await page.context().route('https://tickets.example.org/**', route => route.fulfill({body:'Ticket portal fixture'}));
+    for (const [key,hash] of [['signIn','sign-in'],['tickets','tickets']]) {
+      await page.goto(new URL('index.html#' + hash,base).href);
+      const link = page.locator('#' + hash + '.current [data-ticket-portal="' + key + '"]');
+      assert.equal(await link.getAttribute('href'),ticketPortal[key]);
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.match(await link.getAttribute('rel'),/\bnoopener\b/);
+      const [portal] = await Promise.all([page.waitForEvent('popup'),link.click()]);
+      await portal.waitForURL(ticketPortal[key]);
+      await portal.close();
+      await activeTab(page,'Профиль');
+      assert.equal(new URL(page.url()).hash,'#' + hash);
+    }
+  } finally { await page.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.BROWSER_EXE,
     args:['--no-proxy-server']});
   try {
     await checkFirstScreen(browser);
     await checkGuestActions(browser);
+    await checkConfiguredTicketPortal(browser);
     for (const reduced of [false,true]) {
       const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
         reducedMotion:reduced ? 'reduce' : 'no-preference',serviceWorkers:'block'});

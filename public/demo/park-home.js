@@ -1,4 +1,14 @@
 (() => {
+  const portal = window.parkGuideConfig?.ticketPortal;
+  if (portal) {
+    for (const link of document.querySelectorAll('a[data-ticket-portal]')) {
+      const address = portal[link.dataset.ticketPortal];
+      if (!address) continue;
+      link.href = address;
+      link.hidden = false;
+      link.closest('.screen').querySelector('[data-portal-fallback]').hidden = true;
+    }
+  }
   document.getElementById('home-search').addEventListener('submit', event => {
     event.preventDefault();
     const query = event.currentTarget.elements.q.value.trim();

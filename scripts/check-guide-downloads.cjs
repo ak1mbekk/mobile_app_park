@@ -43,6 +43,9 @@ async function testResume(browser) {
     assert.equal(await page.locator('#save-guide, #offline-guide-status, .guide-sync-status').count(), 0);
     await page.locator('.z-dock a[href="#profile"]').click();
     await page.locator(profileStatus + '[data-state="saving"]').waitFor(waiting);
+    assert.equal(await page.locator('#profile .profile-header + .profile-offline + nav').count(), 1);
+    const heading = page.locator('#profile-offline-title');
+    assert.equal(await heading.innerText(), 'Путеводитель офлайн');
     assert(await page.locator(profileSave + '[aria-busy="true"]').isDisabled());
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
@@ -61,10 +64,22 @@ async function testResume(browser) {
       ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal','fallow-deer']);
     await page.locator('.z-dock a[href="#profile"]').click();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
+    assert.equal(await heading.innerText(), 'Путеводитель скачан');
     assert(await page.locator(profileSave).isHidden());
 
     await context.setOffline(true);
     await page.goto('about:blank');
+    await page.goto(profilePage);
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
+    assert.equal(await heading.innerText(), 'Путеводитель скачан');
+    for (const [label,hash] of [['Вход','sign-in'],['Мои билеты','tickets']]) {
+      await page.locator('#profile.current').getByRole('link',{name:label,exact:true}).click();
+      const screen = page.locator('#' + hash + '.current');
+      await screen.waitFor(waiting);
+      assert.equal(await page.locator('.z-dock a[aria-current="page"]').getAttribute('href'),'#profile');
+      await screen.locator('[data-guide-back]').click();
+      await page.locator('#profile.current').waitFor(waiting);
+    }
     await page.goto(audioPage + '/1/15.1');
     await page.locator('.guide-listen:visible').click();
     await page.waitForFunction(() => document.querySelector('.guide-player audio').currentTime > .2, null, waiting);
