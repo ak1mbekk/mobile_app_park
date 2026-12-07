@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {create as createTar} from 'tar';
 import '../public/demo/audio-stops.js';
 
 const [output, locations] = process.argv.slice(2);
@@ -65,7 +66,16 @@ try {
   writeFileSync(join(payload, 'BUILDINFO.txt'), `Park guide 3.0\nGit: ${commit}\nWorkspace: ${changes ? 'modified' : 'clean'}\n`);
   writeFileSync(join(payload, 'SHA256SUMS'), checksums(payload).join('\n') + '\n');
   const tempArchive = join(stage, 'release.tar.gz');
-  execFileSync('tar', ['-czf',tempArchive,'-C',payload,'.']);
+  await createTar({
+    cwd:payload, file:tempArchive, gzip:true, portable:true,
+    onWriteEntry(entry) {
+      const path = entry.path.replace(/^\.\//, '');
+      const privateEntry = path === 'private' || path.startsWith('private/');
+      // Set Unix permissions explicitly when the archive is made on Windows.
+      if (entry.type === 'Directory') entry.stat.mode = privateEntry ? 0o700 : 0o755;
+      else entry.stat.mode = privateEntry ? 0o600 : 0o644;
+    },
+  }, ['.']);
   copyFileSync(tempArchive, archive, constants.COPYFILE_EXCL);
   console.log(archive);
 } finally {
