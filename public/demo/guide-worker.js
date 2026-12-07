@@ -1,6 +1,6 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide130';
+const cacheName = 'animal-park-map:zoo-guide131';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
@@ -14,6 +14,7 @@ const shell = [
   'assets/species/nosuxa.webp','assets/species/surikatyi.webp',
   'assets/capybara.webp','assets/raccoon.webp','assets/bison.webp','assets/park-wordmark.webp','assets/park-search-raccoon.webp',
   'assets/park-map-card.webp','assets/park-visit-tickets.webp','assets/park-dock-raccoon.webp',
+  'assets/park-raccoon-santa-hat.webp',
   'index.html','guide.webmanifest','visitor.css','map-app.css','map-layout.css','map-app-shell.js','places.js','map-projection.js',
   'park-map.js','map-data.js','guide-landscape.js','guide-offline.js','vendor/leaflet/leaflet.css',
   'vendor/leaflet/leaflet.js','vendor/maplibre/maplibre-gl.css','vendor/maplibre/maplibre-gl.js',

@@ -272,9 +272,20 @@ html:not(.guide-player-open) .in-guide :is(#visit .visit-overview,#profile .prof
   padding-block-end:0;
 }
 .dock-mascot {
-  align-self:center; flex:none;
+  position:relative; align-self:center; flex:none;
   display:block; width:clamp(128px,39vw,168px); height:auto;
   margin-block:auto -7px; pointer-events:none;
+}
+.dock-mascot > img { display:block; width:100%; height:auto; }
+.winter-mascots .guide-home-current .guide-bar {
+  padding-block-start:calc(env(safe-area-inset-top) + 32px);
+}
+.z-mascot { --hat-left:48%; --hat-brim:19%; }
+.dock-mascot { --hat-left:78%; --hat-brim:18%; }
+.winter-mascots :is(.z-mascot,.dock-mascot)::after {
+  content:""; position:absolute; pointer-events:none; z-index:1;
+  left:var(--hat-left); top:var(--hat-brim); transform:translate(-50%, -100%);
+  width:52px; height:52px; background:url("assets/park-raccoon-santa-hat.webp") center bottom / contain no-repeat;
 }
 .guide-player-open .dock-mascot { display:none; }
 .app-rail { z-index:920; }

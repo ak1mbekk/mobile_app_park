@@ -1,55 +1,47 @@
 (() => {
-  const button = document.getElementById('save-profile-guide');
   const title = document.getElementById('profile-offline-title');
   const status = document.getElementById('profile-offline-status');
-  const card = button?.closest('.profile-offline');
+  const card = title?.closest('.profile-offline');
+  const progress = card?.querySelector('.profile-offline-progress');
   const downloadLimit = 12000;
   const retryDelay = 20000;
   const {cacheName, previousCacheName} = window.parkGuideAudio;
   const base = new URL('./', document.baseURI);
-  const connection = navigator.connection;
-  const canSave = window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window;
+  let canSave = window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window;
   const packaged = ['bundled','api'].includes(window.parkGuideConfig?.mode);
-  const saving = 'Сохраняем путеводитель…';
+  const trackCount = window.parkGuideAudio.queue('1').length;
+  const cachedTracks = new Set();
+  let mapReady = false;
 
   let currentRequest;
   let currentJob;
   let retry;
   let saved = false;
-  let partialSummary = '';
   let updateJob;
   let updateRetry;
 
   function report(state, text) {
-    if (!button || !status || !title) return;
+    if (!card) return;
     const available = state === 'saved' || state === 'updating';
-    title.textContent = available ? 'Путеводитель скачан' : 'Путеводитель офлайн';
-    if (card) card.dataset.state = state;
+    const percent = available ? 100 : Math.round(100 * (cachedTracks.size + Number(mapReady)) / (trackCount + 1));
+    title.textContent = available ? 'Путеводитель скачан' :
+      state === 'unavailable' ? 'Сохранение недоступно' : 'Путеводитель офлайн';
+    card.dataset.state = state;
     status.dataset.state = state;
-    status.textContent = text;
-    status.classList.toggle('z-sr', available);
-    button.hidden = available || state === 'unavailable';
-    button.disabled = state === 'saving' || state === 'offline';
-    button.setAttribute('aria-busy', String(state === 'saving'));
+    if (status.textContent !== text) status.textContent = text;
+    progress.setAttribute('aria-valuenow', String(percent));
+    progress.style.setProperty('--offline-offset', String(100 - percent));
   }
 
-  function reportConnection() {
-    if (saved || !canSave) return;
-    const online = navigator.onLine;
-    const notice = online
-      ? (connection?.saveData ? 'Включена экономия трафика.' : 'Слабая связь.') + ' Сохранение продолжится при хорошем соединении.'
-      : 'Нет связи. Подключитесь к интернету, чтобы сохранить путеводитель.';
-    report(online ? 'weak' : 'offline', partialSummary ? notice + ' ' + partialSummary + '.' : notice);
+  function reportProgress() {
+    const partial = `${mapReady ? 'Карта сохранена' : 'Карта ещё не сохранена'} · аудио ${cachedTracks.size} из ${trackCount}.`;
+    if (navigator.onLine) report('saving', 'Скачиваем путеводитель. ' + partial);
+    else report('offline', 'Скачивание продолжится при подключении к интернету. ' + partial);
   }
 
   function markSaved() {
     saved = true;
     report('saved', 'Карта и аудиогид сохранены.');
-  }
-
-  function weakConnection() {
-    return connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType) ||
-      (connection?.downlink > 0 && connection.downlink < 0.5);
   }
 
   function stopRequest() {
@@ -74,25 +66,16 @@
       ?? await caches.match(url, {cacheName:previousCacheName, ignoreSearch:true});
   }
 
-  async function restoreSavedState() {
-    if (packaged) return markSaved();
-    const registration = await navigator.serviceWorker.getRegistration(base);
+  async function cachedMap() {
     const pages = ['index.html','map.html'].map(file => caches.match(new URL(file, base)));
-    const [savedPages, recordings] = await Promise.all([
-      Promise.all(pages), Promise.all(queue().map(readSavedAudio)),
-    ]);
-    const mapReady = Boolean(registration?.active && savedPages.every(Boolean));
-    const count = recordings.filter(Boolean).length;
-    if (mapReady && count === recordings.length) return markSaved();
-    const mapStatus = mapReady ? 'Карта сохранена' : 'Карта не сохранена';
-    const audioStatus = count ? `аудио ${count} из ${recordings.length}` : 'аудио не сохранено';
-    partialSummary = `${mapStatus} · ${audioStatus}`;
-    if (navigator.onLine) report('pending', partialSummary);
-    else reportConnection();
+    return (await Promise.all(pages)).every(Boolean);
   }
 
-  async function waitForShell() {
-    const registration = await navigator.serviceWorker.register('guide-worker.js');
+  async function waitForShell(previous) {
+    const script = new URL('guide-worker.js',base);
+    // Reinstall the shell if browser storage was cleared but its worker survived.
+    if (previous?.active?.scriptURL === script.href && !previous.installing) script.search = 'restore=1';
+    const registration = await navigator.serviceWorker.register(script);
     const worker = registration.installing || registration.waiting || registration.active;
     if (!worker) throw new Error('Offline worker unavailable');
     await new Promise((resolve, reject) => {
@@ -110,63 +93,80 @@
       worker.addEventListener('statechange', changed);
       changed();
     });
+    if (!await cachedMap()) throw new Error('Offline map is incomplete');
+    mapReady = true;
+    reportProgress();
   }
 
   async function downloadTrack(url, cache) {
     const controller = new AbortController();
     currentRequest = controller;
-    const timer = setTimeout(() => controller.abort(), downloadLimit);
+    let timer;
+    function watchTransfer() {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), downloadLimit);
+    }
+    watchTransfer();
     try {
       const response = await fetch(url, {cache:'no-store', signal:controller.signal});
       if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/')) {
         throw new Error('Recording unavailable');
       }
-      const bytes = await response.arrayBuffer();
+      let blob;
+      if (response.body?.getReader) {
+        const reader = response.body.getReader();
+        const chunks = [];
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value);
+          watchTransfer();
+        }
+        blob = new Blob(chunks);
+      } else {
+        blob = await response.blob();
+      }
       const length = Number(response.headers.get('content-length'));
-      if (!bytes.byteLength || (!response.headers.has('content-encoding') && length && length !== bytes.byteLength)) {
+      if (!blob.size || (!response.headers.has('content-encoding') && length && length !== blob.size)) {
         throw new Error('Incomplete recording');
       }
-      await cache.put(url, new Response(bytes, {headers:{'Content-Type':'audio/mpeg'}}));
+      await cache.put(url, new Response(blob, {headers:{'Content-Type':'audio/mpeg'}}));
     } finally {
       clearTimeout(timer);
       currentRequest = undefined;
     }
   }
 
-  async function saveRecordings() {
+  async function saveRecordings(recordings) {
     const cache = await caches.open(cacheName);
-    const recordings = queue();
-    let completed = 0;
     for (const url of recordings) {
-      if (!await readSavedAudio(url)) {
-        if (!navigator.onLine || weakConnection()) throw new DOMException('Connection unavailable', 'AbortError');
-        await downloadTrack(url, cache);
-      }
-      completed += 1;
-      if (navigator.onLine) {
-        report('saving', `${saving} Аудиозаписи ${completed} из ${recordings.length}.`);
-      }
+      if (cachedTracks.has(url)) continue;
+      if (!navigator.onLine) throw new DOMException('Connection unavailable','AbortError');
+      await downloadTrack(url, cache);
+      cachedTracks.add(url);
+      reportProgress();
     }
   }
 
   async function saveForWalk() {
-    report('saving', saving);
-    const results = await Promise.allSettled([saveRecordings(), waitForShell()]);
+    const urls = queue();
+    const [registration, pagesReady, recordings] = await Promise.all([
+      navigator.serviceWorker.getRegistration(base), cachedMap(), Promise.all(urls.map(readSavedAudio))
+    ]);
+    cachedTracks.clear();
+    urls.forEach((url,i) => { if (recordings[i]) cachedTracks.add(url); });
+    mapReady = Boolean(registration?.active && registration.scope === base.href && pagesReady);
+    if (mapReady && cachedTracks.size === trackCount) return markSaved();
+    reportProgress();
+    if (!navigator.onLine) return;
+    const results = await Promise.allSettled([saveRecordings(urls), mapReady || waitForShell(registration)]);
     const failed = results.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
     markSaved();
   }
 
-  async function showFailure(error) {
-    await restoreSavedState().catch(() => {});
-    if (saved) return;
-    if (!navigator.onLine || weakConnection() || ['AbortError','TimeoutError'].includes(error.name)) {
-      reportConnection();
-    } else report('error', 'Сохранение прервалось. Попробуйте ещё раз.');
-  }
-
   function updateRecordings() {
-    if (!navigator.onLine || weakConnection() || updateJob || document.hidden) return;
+    if (!navigator.onLine || updateJob || document.hidden) return;
     clearTimeout(updateRetry);
     const controller = new AbortController();
     updateJob = controller;
@@ -186,36 +186,32 @@
     });
   }
 
-  function start({manual = false} = {}) {
-    clearTimeout(retry);
-    if (!navigator.onLine) { reportConnection(); return; }
+  function start() {
     if (saved || !canSave) {
       updateRecordings();
       return;
     }
-    if (currentJob || (document.hidden && !manual)) return;
-    if (weakConnection()) {
-      reportConnection();
-      retry = setTimeout(start, retryDelay);
-      return;
-    }
-    currentJob = saveForWalk().catch(showFailure).finally(() => {
+    if (currentJob || document.hidden) return;
+    clearTimeout(retry);
+    currentJob = saveForWalk().catch(error => {
+      if (error.name === 'SecurityError') {
+        canSave = false;
+        report('unavailable','Браузер запрещает сохранять данные.');
+      } else if (!navigator.onLine) reportProgress();
+      else report('retrying','Скачивание прервалось. Повторим автоматически.');
+    }).finally(() => {
       currentJob = undefined;
-      updateRecordings();
-      if (!saved && navigator.onLine) retry = setTimeout(start, retryDelay);
+      if (saved) updateRecordings();
+      else if (canSave && navigator.onLine) retry = setTimeout(start, retryDelay);
     });
   }
 
   window.addEventListener('offline', () => {
     stopRequest();
-    reportConnection();
-    if (canSave && !saved) restoreSavedState().catch(() => {});
+    if (!saved && canSave) reportProgress();
   });
-  if (button) {
-    if (canSave) button.onclick = () => start({manual:true});
-    else button.hidden = true;
-  }
-  if (!canSave && !packaged) {
+  if (packaged) markSaved();
+  else if (!canSave) {
     report('unavailable', 'Сохранение недоступно в этом браузере.');
   }
 
@@ -224,16 +220,11 @@
     else start();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
-  connection?.addEventListener('change', () => {
-    if (weakConnection() && ((!saved && canSave) || updateJob)) { stopRequest(); reportConnection(); }
-    start();
-  });
+  navigator.connection?.addEventListener('change', start);
   window.addEventListener('load', () => {
-    if (canSave || packaged) restoreSavedState().catch(() => {}).finally(() => start());
-    else start();
+    start();
     if (canSave && navigator.onLine) navigator.serviceWorker.getRegistration(base)
       .then(registration => registration?.update()).catch(() => {});
   }, {once:true});
   if (window.parkGuideData.apiUrl('/api/v1/audio')) setInterval(start,60000);
-  if (!navigator.onLine) reportConnection();
 })();

@@ -83,6 +83,7 @@ const RELEASE_FILES: &[&str] = &[
     "assets/park-survey.webp",
     "assets/park-search-raccoon.webp",
     "assets/park-dock-raccoon.webp",
+    "assets/park-raccoon-santa-hat.webp",
     "assets/park-map-card.webp",
     "assets/park-visit-tickets.webp",
     "assets/audio/alpaca.mp3",

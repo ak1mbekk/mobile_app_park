@@ -110,8 +110,7 @@ body.in-guide.guide-header-hidden > .guide-header { display:none; }
   place-items:center;
   width:44px;
   height:44px;
-  border-radius:12px;
-  background:var(--z-cloud);
+  border-radius:50%;
   color:var(--z-link);
 }
 #profile .profile-offline-symbol svg {
@@ -119,36 +118,19 @@ body.in-guide.guide-header-hidden > .guide-header { display:none; }
   stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
 }
 #profile .profile-offline-check { display:none; }
+#profile .profile-offline-progress { width:32px; height:32px; stroke-width:2.5; }
+#profile .offline-track { stroke:var(--z-muted); opacity:.5; }
+#profile .offline-fill { stroke-dasharray:100; stroke-dashoffset:var(--offline-offset,100); }
+@media (prefers-reduced-motion:no-preference) {
+  #profile .offline-fill { transition:stroke-dashoffset .2s ease-out; }
+}
 #profile .profile-offline:is([data-state="saved"],[data-state="updating"]) .profile-offline-symbol {
-  border-radius:50%;
   background:var(--z-zone-one);
   color:var(--z-good);
 }
 #profile .profile-offline:is([data-state="saved"],[data-state="updating"]) .profile-offline-check { display:block; }
-#profile .profile-offline:is([data-state="saved"],[data-state="updating"]) .profile-offline-download { display:none; }
+#profile .profile-offline:is([data-state="saved"],[data-state="updating"],[data-state="unavailable"]) .profile-offline-progress { display:none; }
 #profile .profile-offline h2 { font:var(--z-detail-heading); }
-#profile .profile-offline p { color:var(--z-muted); font:400 .875rem/1.4 var(--z-font); }
-#profile .profile-offline-action {
-  grid-column:1 / -1;
-  justify-self:start;
-  min-height:var(--z-touch-size);
-  padding:var(--z-related-gap) var(--z-card-gap);
-  border:1px solid var(--z-map-edge);
-  border-radius:12px;
-  color:var(--z-on-map);
-  background:var(--z-map-fill);
-  font:var(--z-detail-label);
-  text-align:left;
-}
-#profile .profile-offline-action:disabled {
-  border-color:var(--z-line);
-  color:var(--z-muted);
-  background:var(--z-panel);
-  cursor:default;
-}
-@media(hover:hover) {
-  #profile .profile-offline-action:hover:not(:disabled) { background:var(--z-map-hover); }
-}
 #visit .guide-detail-header {
   display:grid;
   justify-items:start;

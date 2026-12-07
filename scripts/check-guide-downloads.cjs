@@ -5,7 +5,7 @@ const base = process.argv[2] || 'http://127.0.0.1:8170/demo/';
 const audioPage = base + 'index.html#audio';
 const profilePage = base + 'index.html#profile';
 const profileStatus = '#profile-offline-status';
-const profileSave = '#save-profile-guide';
+const progressSelector = '.profile-offline-progress[role="progressbar"]';
 const waiting = {timeout:25000};
 
 function fetchRecorder() {
@@ -18,9 +18,15 @@ function fetchRecorder() {
       const file = match[1];
       window.audioRequests.push(file);
       if (file === window.holdRecording) {
-        await new Promise((_, reject) => {
+        await new Promise((resume, reject) => {
           const signal = options.signal;
-          signal.addEventListener('abort', () => reject(signal.reason), {once:true});
+          const abort = () => reject(signal.reason);
+          signal.addEventListener('abort', abort, {once:true});
+          window.releaseRecording = () => {
+            signal.removeEventListener('abort', abort);
+            window.holdRecording = '';
+            resume();
+          };
         });
       }
     }
@@ -46,26 +52,35 @@ async function testResume(browser) {
     assert.equal(await page.locator('#profile .profile-header + .profile-offline + nav').count(), 1);
     const heading = page.locator('#profile-offline-title');
     assert.equal(await heading.innerText(), 'Путеводитель офлайн');
-    assert(await page.locator(profileSave + '[aria-busy="true"]').isDisabled());
+    assert.equal(await page.locator('#save-profile-guide, #profile .profile-offline button').count(), 0);
+    const progress = page.locator(progressSelector);
+    assert(await progress.isVisible());
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
     await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 9'}).waitFor(waiting);
-    assert(await page.locator(profileSave).isDisabled());
+    const partial = Number(await progress.getAttribute('aria-valuenow'));
+    assert(partial > 0 && partial < 100);
+    await page.reload();
+    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 9'}).waitFor(waiting);
+    assert.equal(Number(await progress.getAttribute('aria-valuenow')), partial);
+    assert.deepEqual(await page.evaluate(() => window.audioRequests), []);
     await page.goBack();
     await page.waitForURL(audioPage + '/2/7');
     await page.locator('.guide-listen:visible').click();
     await page.getByText('Запись не сохранена. Доступен текст рассказа.',{exact:true}).waitFor(waiting);
     await page.getByRole('button',{name:'Закрыть плеер'}).click();
 
-    await page.evaluate(() => { window.holdRecording = ''; });
+    await page.evaluate(() => { window.holdRecording = 'camel-donkey'; });
     await context.setOffline(false);
+    await page.waitForFunction(() => window.audioRequests.includes('camel-donkey'),null,waiting);
+    assert(Number(await progress.getAttribute('aria-valuenow')) >= partial);
+    await page.evaluate(() => window.releaseRecording());
     await page.locator(profileStatus + '[data-state="saved"]').waitFor({...waiting,state:'attached'});
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['watusi','alpaca','llama','llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal','fallow-deer']);
+      ['llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal','fallow-deer']);
     await page.locator('.z-dock a[href="#profile"]').click();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.equal(await heading.innerText(), 'Путеводитель скачан');
-    assert(await page.locator(profileSave).isHidden());
 
     await context.setOffline(true);
     await page.goto('about:blank');
@@ -87,30 +102,24 @@ async function testResume(browser) {
   } finally { await context.close(); }
 }
 
-async function testWeakConnection(browser) {
+async function testWeakConnection(browser, type) {
   const context = await browser.newContext();
   try {
     await context.addInitScript(fetchRecorder);
-    await context.addInitScript(() => {
+    await context.addInitScript(type => {
       const link = new EventTarget();
-      link.effectiveType = '2g';
+      Object.assign(link,{type,effectiveType:'2g',downlink:0.2});
       Object.defineProperty(navigator, 'connection', {value:link});
-    });
+    },type);
     const page = await context.newPage();
     await page.goto(profilePage);
-    await page.locator(profileStatus + '[data-state="weak"]').waitFor(waiting);
-    assert.deepEqual(await page.evaluate(() => window.audioRequests), []);
-    await page.evaluate(() => {
-      navigator.connection.effectiveType = '4g';
-      navigator.connection.dispatchEvent(new Event('change'));
-    });
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
       ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal','fallow-deer']);
 
     await page.reload();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
-    assert(await page.locator(profileSave).isHidden());
+    assert.equal(await page.locator('#profile .profile-offline button').count(),0);
     assert.deepEqual(await page.evaluate(() => window.audioRequests), []);
   } finally { await context.close(); }
 }
@@ -122,14 +131,22 @@ async function testTransferTimeout(browser) {
     await context.addInitScript(() => {
       Object.defineProperty(navigator, 'connection', {value:undefined});
       const schedule = window.setTimeout.bind(window);
-      window.setTimeout = (callback, delay, ...args) => schedule(callback, delay === 12000 ? 80 : delay, ...args);
+      window.setTimeout = (callback, delay, ...args) => {
+        if (delay === 12000 && window.holdRecording) delay = 100;
+        if (delay === 20000) delay = 700;
+        return schedule(callback, delay, ...args);
+      };
       window.addEventListener('load', () => { window.holdRecording = 'watusi'; });
     });
     const page = await context.newPage();
     await page.goto(profilePage);
-    await page.locator(profileStatus + '[data-state="weak"]').waitFor(waiting);
-    assert.deepEqual(await page.evaluate(() => window.audioRequests), ['watusi']);
-    assert(await page.locator(profileSave).isEnabled());
+    await page.locator(profileStatus + '[data-state="retrying"]').waitFor(waiting);
+    assert(await page.locator(progressSelector).isVisible());
+    await page.evaluate(() => { window.holdRecording = ''; });
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
+    const requests = await page.evaluate(() => window.audioRequests);
+    assert(requests.filter(file => file === 'watusi').length >= 2);
+    assert.equal(new Set(requests).size,9);
   } finally { await context.close(); }
 }
 
@@ -141,7 +158,9 @@ async function testCaracalPlayback(browser) {
       await card.locator('.guide-listen[data-story="caracal"]').click();
       await page.waitForFunction(() => {
         const audio = document.querySelector('.guide-player audio');
-        return audio?.currentSrc.endsWith('/assets/audio/caracal.mp3') && audio.currentTime > .2;
+        const title = document.querySelector('.guide-player .guide-now strong')?.textContent;
+        return title === 'Каракал' && audio?.currentTime > .2 &&
+          (audio.currentSrc.endsWith('/assets/audio/caracal.mp3') || audio.currentSrc.startsWith('blob:'));
       }, null, waiting);
       const player = page.locator('.guide-player');
       const pause = player.getByRole('button',{name:'Пауза',exact:true});
@@ -191,7 +210,7 @@ async function testCaracalPlayback(browser) {
   const browser = await chromium.launch({executablePath:process.env.BROWSER_EXE});
   try {
     await testResume(browser);
-    await testWeakConnection(browser);
+    for (const type of ['wifi','cellular']) await testWeakConnection(browser,type);
     await testTransferTimeout(browser);
     await testCaracalPlayback(browser);
     console.log('Download order, reconnect, slow connection, timeout and playback from the catalogue and map online and offline passed.');
