@@ -1,6 +1,9 @@
 import { loadEnclosureOutlines, loadMapData, loadMapTerrain, mapPlaces, terrainUrl } from './map-data.js';
 import { contains, width, height } from './map-boundary-geometry.js';
 import { guestApproach, guestDirections, guestNetwork, guestPathsForZone, openGuestPathsForZone, routeBetweenGuestPoints } from './map-guest-geometry.js';
+import { cueText, turnText, voiceCue, walkingGuidance } from './map-walk-guidance.js';
+import { createWalkVoice } from './map-walk-voice.js';
+import { headingMarker, trackMapHeading } from './map-heading.js';
 import { parkExitIds, parkTransfer } from './park-transfer.js';
 import { watchTransport } from './guide-transport.js';
 import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-panel.js';
@@ -21,6 +24,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   const listButton = summary.querySelector('.category-list');
   const status = host.querySelector('.map-status');
   const locateButton = host.querySelector('.map-locate');
+  const headingButton = host.querySelector('.map-heading-toggle');
   const legend = host.querySelector('.guest-path-key');
   const transferView = createTransferPanel(host);
   const transferPanel = transferView.panel;
@@ -47,17 +51,20 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   };
   const views = new Map();
   const state = { zone: 1, id: '', animal: '', kind: 'all', service: '', transfer: '', transferTarget: null, transferAnimal: '' };
-  let landscape, flatOnly = false;
+  const preferLandscape = new URLSearchParams(location.search).get('view') !== '2d';
+  let landscape, landscapeFailed = false;
   const query = host.querySelector('#animal-map-query');
   const queryField = query.closest('label');
   const matchesPanel = host.querySelector('#animal-map-matches');
   const filterRows = host.querySelector('#map-filter-rows');
+  const filterBulk = host.querySelector('.map-filter-bulk');
   const closeSearchButton = search.querySelector('.map-search-close');
   const filterToggle = toolbar.querySelector('.map-filter-toggle');
   const animalGlyph = 'M4 15c1-2 3-6 6-6s4 3 6 6c2 4-2 4-6 3-4 1-8 1-6-3Z M4 7v1m4-5v2m5-2v2m4 2v1';
   const filterKey = 'park-map-hidden-categories';
   const hiddenCategories = new Set();
   const categoryLabels = {animals:'Животные', ...serviceNames};
+  const filterCategories = Object.entries(categoryLabels);
   try {
     const saved = JSON.parse(localStorage.getItem(filterKey));
     if (Array.isArray(saved)) saved.filter(key => Object.hasOwn(categoryLabels,key)).forEach(key => hiddenCategories.add(key));
@@ -209,6 +216,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       search.removeAttribute('aria-modal');
     }
     filterRows.hidden = !filters;
+    filterBulk.hidden = !filters;
     queryField.hidden = filters;
     matchesPanel.hidden = filters;
     closeSearchButton.setAttribute('aria-label', filters ? 'Закрыть фильтр' : 'Закрыть поиск');
@@ -290,6 +298,8 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   let searchOpen = false, choosing = false, placeTrigger;
   let originSearch, routeOrigin;
   let framing = 'zone';
+  let zoneFocus = 0;
+  let flatZoneFocus = 0;
   const markers = new Map();
   const cafeGroups = new Map();
   const local = () => visitorPlaces.filter(point => point.zone === state.zone);
@@ -303,6 +313,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     if (!directoryMatches(point)) return false;
     if (state.transfer) return false;
     if (state.kind === 'animals' || state.service || (point.id === state.id && point.zone === state.zone)) return true;
+    if (hiddenCategories.size === filterCategories.length) return false;
     return point.service
       ? serviceKeys(point).some(service => !hiddenCategories.has(serviceKeyByName.get(service)))
       : !hiddenCategories.has('animals');
@@ -310,21 +321,19 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
 
   const quickCategories = ['animals','cafe','wc','rest'];
   const extraFilters = [];
-  const filterReset = document.createElement('button');
-  filterReset.type = 'button';
-  filterReset.className = 'map-filter-reset';
-  filterReset.textContent = 'Сбросить';
+  const filterControls = new Map();
   function applyFilters() {
     try { localStorage.setItem(filterKey,JSON.stringify([...hiddenCategories])); } catch {}
     show();
   }
-  for (const [key,name] of Object.entries(categoryLabels)) {
+  for (const [key,name] of filterCategories) {
     const row = document.createElement('label');
     row.className = 'map-filter-row';
     const control = document.createElement('input');
     control.type = 'checkbox';
     control.setAttribute('role','switch');
     control.checked = !hiddenCategories.has(key);
+    filterControls.set(key,control);
     control.addEventListener('change', () => {
       if (control.checked) hiddenCategories.delete(key);
       else hiddenCategories.add(key);
@@ -348,15 +357,18 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     moreFilters.textContent = expanded ? 'Основные категории' : 'Все категории';
     extraFilters.forEach(row => row.hidden = !expanded);
   };
-  filterReset.onclick = () => {
+  filterBulk.onclick = () => {
+    const showAll = hiddenCategories.size > 0;
     hiddenCategories.clear();
-    for (const control of filterRows.querySelectorAll('input')) control.checked = true;
+    for (const [key,control] of filterControls) {
+      control.checked = showAll;
+      if (!showAll) hiddenCategories.add(key);
+    }
     applyFilters();
-    moreFilters.focus();
   };
   const filterActions = document.createElement('div');
   filterActions.className = 'map-filter-actions';
-  filterActions.append(moreFilters,filterReset);
+  filterActions.append(moreFilters);
   filterRows.append(filterActions);
 
   function parseRoute() {
@@ -427,7 +439,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     searchToggle.setAttribute('aria-expanded', String(!search.hidden && !isFilterView()));
     filterToggle.setAttribute('aria-expanded', String(!search.hidden && isFilterView()));
     filterToggle.toggleAttribute('data-filtered',hiddenCategories.size > 0);
-    filterReset.hidden = !hiddenCategories.size;
+    filterBulk.textContent = hiddenCategories.size ? 'Показать все метки' : 'Скрыть все метки';
     if (mapReady) updateStatus();
   }
 
@@ -496,6 +508,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     closeSearchButton.setAttribute('aria-label','Закрыть выбор начала маршрута');
     queryField.hidden = false;
     filterRows.hidden = true;
+    filterBulk.hidden = true;
     categoryBack.hidden = true;
     matchesPanel.hidden = false;
     matchesPanel.classList.remove('category-grid','animal-atlas');
@@ -666,7 +679,10 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     else if (search.hidden && !state.transfer && !filterHint.hidden) messages.push(filterHint.textContent);
     else if (terrainFailed) messages.push('Подложка карты не загрузилась. Места доступны в списке.');
     else if (!calibration) messages.push('Открыта локальная карта. Географические точки сейчас недоступны.');
-    status.textContent = messages.join(' ');
+    else if (landscapeFailed) messages.push('Объёмная карта недоступна. Открыта обычная карта.');
+    if (search.hidden && headingState.message) messages.push(headingState.message);
+    const text = messages.join(' ');
+    if (status.textContent !== text) status.textContent = text;
     status.hidden = !messages.length;
   }
 
@@ -677,6 +693,24 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
 
   let navigation, visitorLocation, navigationLayer, locationBounds;
   let transferFramed = '';
+  let headingState = {};
+  let flatHeading, headingNeedsFocus;
+  const headingTracker = trackMapHeading({
+    contains: point => locationBounds?.contains(point),
+    change(state) {
+      headingState = state;
+      if (!state.active) headingNeedsFocus = false;
+      else if (state.focus) headingNeedsFocus = true;
+      headingButton.setAttribute('aria-pressed',String(state.active));
+      headingButton.title = state.active ? 'Скрыть направление' : 'Показать направление';
+      renderHeading();
+      updateStatus();
+    },
+  });
+  const routeVoice = createWalkVoice();
+  let walkVoiceEnabled = true;
+  let activeWalkCue;
+  const guidePlayer = document.querySelector('.guide-player audio');
   const placeKey = point => point && point.zone + '/' + point.id;
   const planPoint = ([x,y]) => projection.crs.pointToLatLng(projection.toWorld(calibration,x,y),16);
   const rasterPoint = point => {
@@ -699,7 +733,90 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     return L.latLng(-pixel.y,pixel.x);
   }
 
+  function renderHeading() {
+    const {point,heading,source} = headingState;
+    if (landscape) {
+      landscape.setHeading(point,heading,source,headingNeedsFocus,cameraPadding,headingMarker);
+      headingNeedsFocus = false;
+      return;
+    }
+    if (!mapReady) return;
+    if (!point) {
+      flatHeading?.remove();
+      flatHeading = null;
+      return;
+    }
+    if (!flatHeading) {
+      flatHeading = L.marker(point,{pane:'visitor-heading',interactive:false,keyboard:false,
+        icon:L.divIcon({className:'map-heading-host',html:headingMarker(),iconSize:[42,42],iconAnchor:[21,21]})}).addTo(map);
+    } else flatHeading.setLatLng(point);
+    const visual = flatHeading.getElement().firstElementChild;
+    if (source) visual.dataset.source = source;
+    else delete visual.dataset.source;
+    visual.style.transform = 'rotate(' + (heading ?? 0) + 'deg)';
+    if (headingNeedsFocus) {
+      headingNeedsFocus = false;
+      framePlace(L.latLng(point),Math.max(map.getZoom(),17.5),'free');
+    }
+  }
+
+  function syncHeadingLocation() {
+    headingTracker.useRouteLocation(Boolean(navigation?.place && !navigation.origin && navigation.watch != null),
+      navigation?.lastReading);
+  }
+
+  function pauseWalkVoice() {
+    activeWalkCue = undefined;
+    routeVoice.pause();
+  }
+
+  function speakWalk(request, immediate = false) {
+    if (!request.voice || !request.guidance ||
+        (!immediate && !request.origin && (!request.fix || request.accuracy > 25))) return;
+    const sound = voiceCue(request.guidance.cue);
+    if (!immediate && (request.heard.has(sound.key) || activeWalkCue?.key === sound.key)) return;
+    if (guidePlayer && !guidePlayer.paused && !guidePlayer.ended) guidePlayer.pause();
+    activeWalkCue = sound;
+    routeVoice.play(sound)
+      .then(played => { if (played) request.heard.add(sound.key); })
+      .catch(() => {
+        if (navigation !== request || !request.voice || activeWalkCue !== sound) return;
+        request.voice = false;
+        request.voiceError = true;
+        renderWalkGuidance(request);
+      })
+      .finally(() => { if (activeWalkCue === sound) activeWalkCue = undefined; });
+  }
+
+  function renderWalkGuidance(request) {
+    const panel = card.querySelector('.map-walk-guidance');
+    const guidance = request?.guidance;
+    const estimate = card.querySelector('.map-walk-estimate');
+    if (!panel) return;
+    panel.hidden = !guidance || guidance.cue.direction === 'arrive';
+    estimate.hidden = !guidance?.minutes;
+    if (panel.hidden) return;
+    if (!estimate.hidden) estimate.textContent = '≈ ' + guidance.minutes + ' мин';
+    const instruction = panel.querySelector('.map-walk-cue');
+    const text = cueText(guidance.cue,Boolean(request.destination));
+    if (instruction.textContent !== text) instruction.textContent = text;
+    panel.dataset.direction = guidance.cue.direction;
+    panel.querySelector('.map-walk-voice').setAttribute('aria-pressed',String(Boolean(request.voice)));
+    panel.querySelector('.map-walk-voice-error').hidden = !request.voiceError;
+    const list = panel.querySelector('details');
+    list.hidden = !request.origin || !guidance.turns.length;
+    if (!list.hidden && list.dataset.route !== request.plan.key) {
+      list.dataset.route = request.plan.key;
+      list.querySelector('ol').replaceChildren(...guidance.turns.map(turn => {
+        const row = document.createElement('li');
+        row.textContent = turnText(turn);
+        return row;
+      }));
+    }
+  }
+
   function updateDirections(focus = false) {
+    syncHeadingLocation();
     const active = navigation?.place && placeKey(navigation.place) === placeKey(selectedPlace());
     const action = card.querySelector('.map-walk-button');
     const detail = card.querySelector('.map-walk-status');
@@ -708,17 +825,24 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     const onward = card.querySelector('.map-walk-onward');
     const moved = card.querySelector('.map-walk-moved');
     if (originLabel) originLabel.textContent = routeOrigin?.name || 'Моё местоположение';
+    const interrupted = active && navigation.interrupted;
+    if (detail) {
+      const message = interrupted ? 'Маршрут остановлен. ' + interrupted : active ? navigation.message : '';
+      if (detail.textContent !== message) detail.textContent = message;
+      detail.parentElement.hidden = !message;
+    }
+    const note = card.querySelector('.map-walk-note');
+    if (note) note.hidden = Boolean(interrupted);
     if (action) {
       const crossZoneOnly = action.hasAttribute('data-cross-zone-only');
-      action.querySelector('span').textContent = active && navigation.route ? 'Завершить маршрут' :
+      action.querySelector('span').textContent = active && (navigation.route || interrupted) ? 'Завершить маршрут' :
         active && navigation.watch != null ? 'Отменить поиск' :
         crossZoneOnly ? 'Путь из другой зоны' : 'Проложить маршрут';
-      detail.textContent = active ? navigation.message : '';
-      detail.hidden = !detail.textContent;
       moved.hidden = !(active && navigation.relocated);
       manualStart.hidden = crossZoneOnly || !(active && navigation.manualStart);
       originLabel.parentElement.hidden = crossZoneOnly || action.hasAttribute('aria-expanded') || !manualStart.hidden;
     }
+    renderWalkGuidance(active ? navigation : null);
     if (onward) {
       onward.hidden = !(active && navigation.destination && navigation.arrived);
       if (!onward.hidden) onward.href = '#map/' + state.zone + '/directions/to/' + navigation.destination.id +
@@ -776,6 +900,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
 
   function endNavigation() {
     releaseLocation(navigation);
+    pauseWalkVoice();
     navigation = null;
     visitorLocation = null;
     updateDirections();
@@ -830,6 +955,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     const problem = crossZone ? '' : walkingProblem(request);
     if (problem) {
       request.route = null;
+      request.guidance = null;
       request.arrived = false;
       request.message = problem;
       return false;
@@ -858,12 +984,15 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       }
     }
     const focus = Boolean(walk.points && !request.route);
+    if (focus) request.interrupted = '';
     request.route = walk.points?.map(planPoint);
     const distanceToExit = request.destination && fix && plan.finish && fix.distanceTo(planPoint(plan.finish.xy));
     request.arrived = walk.status === 'nearby' && (!fix || !request.destination || distanceToExit <= 15);
+    const remaining = request.destination ? Math.max(walk.metres,Math.round(distanceToExit || 0)) : walk.metres;
+    request.guidance = walk.points && walkingGuidance(walk.points,plan.metresPerPixel,remaining,request.arrived);
     request.message = !request.destination ? walkingMessage[walk.status](walk.metres)
       : request.arrived ? 'Вы у выхода.'
-      : walk.points ? 'До выхода · ' + Math.max(walk.metres,Math.round(distanceToExit || 0)) + ' м'
+      : walk.points ? 'До выхода · ' + remaining + ' м'
       : walkingMessage[walk.status](walk.metres);
     return focus;
   }
@@ -901,6 +1030,8 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     const focus = updateWalk(request,Boolean(request.fix));
     if (request.place !== previous) navigate({zone:request.place.zone,id:request.place.id,kind:'all',service:''});
     updateDirections(focus);
+    if (request.guidance) speakWalk(request);
+    else pauseWalkVoice();
   }
 
   function refreshNavigation() {
@@ -930,7 +1061,14 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       !(target.zone === previousTarget.zone && target.legacyId === previousTarget.id)) request.relocated = true;
     Object.assign(request,{place,origin,destination,plan});
     showVisitorLocation(request.fix);
-    if (changed && (origin || request.fix || request.watch != null)) updateWalk(request,Boolean(request.fix));
+    if (changed && (origin || request.fix || request.watch != null)) {
+      const hadRoute = Boolean(request.route);
+      updateWalk(request,Boolean(request.fix));
+      if (hadRoute && !request.route) {
+        request.interrupted = request.message;
+        pauseWalkVoice();
+      }
+    }
     if (placeKey(request.place) !== placeKey(previousPlace)) {
       replaceMapHash(placeRoute(request.place,request.destination ? '' : request.animal));
     }
@@ -939,8 +1077,10 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   function findVisitor(place, origin = null, destination = null, animal = '') {
     endNavigation();
     const request = {place,origin,destination,animal,plan:walkingPlan(place,origin),
-      message:'Определяем ваше местоположение…',watch:null,fix:null};
+      message:'Определяем ваше местоположение…',watch:null,fix:null,heard:new Set(),
+      voice:Boolean(place && walkVoiceEnabled)};
     navigation = request;
+    if (request.voice) routeVoice.unlock().catch(() => {});
     const fail = message => {
       releaseLocation(request);
       request.message = message;
@@ -955,11 +1095,19 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     if (problem) return fail(problem);
     if (!window.isSecureContext || !navigator.geolocation) return noLocation('Геолокация недоступна.');
     try {
-      request.watch = navigator.geolocation.watchPosition(({coords}) => {
+      request.watch = navigator.geolocation.watchPosition(reading => {
         if (navigation !== request) return;
+        const {coords} = reading;
+        if (request.place) {
+          request.lastReading = document.hidden ? null : reading;
+          headingTracker.updatePosition(reading);
+        }
+        request.accuracy = coords.accuracy;
         if (coords.accuracy > 60) {
           request.manualStart = true;
+          request.guidance = null;
           request.message = 'Сигнал GPS неточный.';
+          pauseWalkVoice();
           updateDirections();
           return;
         }
@@ -975,15 +1123,23 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
         followWalk(request);
       }, error => {
         if (navigation !== request) return;
+        if (request.place) {
+          request.lastReading = null;
+          headingTracker.invalidateLocation(error.code === 1 ? 'Разрешите доступ к геолокации.' : 'Ожидаем сигнал GPS…');
+        }
         if (error.code === 1) {
           request.fix = null;
           request.route = null;
+          request.guidance = null;
+          pauseWalkVoice();
           request.arrived = false;
           visitorLocation = null;
           noLocation('Нет доступа к местоположению.');
         } else {
           request.manualStart = true;
+          request.guidance = null;
           request.message = 'Ожидаем сигнал GPS…';
+          pauseWalkVoice();
           updateDirections();
         }
       }, {enableHighAccuracy:true,timeout:12000,maximumAge:0});
@@ -1101,13 +1257,23 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     }
     const hasPosition = Boolean(position(point));
     const canWalkInZone = hasPosition && openGuestPathsForZone(guestData,point.zone).length > 0;
+    const message = document.createElement('p');
+    message.className = 'map-walk-status';
+    message.setAttribute('role','status');
+    const estimate = document.createElement('span');
+    estimate.className = 'map-walk-estimate';
+    estimate.hidden = true;
+    const walkingSummary = document.createElement('div');
+    walkingSummary.className = 'map-walk-summary';
+    walkingSummary.hidden = true;
+    walkingSummary.append(message,estimate);
     if (hasPosition && !canWalkInZone) {
-      const message = document.createElement('p');
-      message.className = 'map-walk-note';
-      message.textContent = guestData
+      const note = document.createElement('p');
+      note.className = 'map-walk-note';
+      note.textContent = guestData
         ? 'Место показано на схеме. В этой зоне пока нет подтверждённых гостевых дорожек.'
         : 'Место показано на схеме. Данные о гостевых дорожках недоступны.';
-      actions.append(message);
+      actions.append(note);
     }
     const canWalkToTransfer = hasPosition && openGuestPathsForZone(guestData,3 - point.zone).length > 0;
     if (canWalkInZone || canWalkToTransfer) {
@@ -1118,7 +1284,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       action.innerHTML = '<svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-route"/></svg><span></span>';
       const selectedAnimal = animalForPlace(point);
       action.onclick = () => {
-        if (placeKey(navigation?.place) === placeKey(point) && (navigation.watch != null || navigation.route)) endNavigation();
+        if (placeKey(navigation?.place) === placeKey(point) && (navigation.watch != null || navigation.route || navigation.interrupted)) endNavigation();
         else findVisitor(point,routeOrigin,null,selectedAnimal);
       };
       let animalChoices;
@@ -1152,10 +1318,33 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       origin.type = 'button';
       origin.innerHTML = '<span>Откуда</span><strong></strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
       origin.onclick = openOriginPicker;
-      const message = document.createElement('p');
-      message.className = 'map-walk-status';
-      message.setAttribute('role','status');
-      message.hidden = true;
+      const guidance = document.createElement('div');
+      guidance.className = 'map-walk-guidance';
+      guidance.hidden = true;
+      guidance.innerHTML = `
+        <div class="map-walk-instruction">
+          <svg class="p-icon map-walk-arrow" viewBox="0 0 24 24" aria-hidden="true">
+            <path class="map-turn-right" d="M5 19v-5a5 5 0 0 1 5-5h10m-5-5 5 5-5 5"/>
+            <path class="map-turn-left" d="M19 19v-5a5 5 0 0 0-5-5H4m5-5L4 9l5 5"/>
+            <path class="map-go-straight" d="M12 20V4m-6 6 6-6 6 6"/>
+          </svg>
+          <p class="map-walk-cue" aria-live="polite"></p>
+        </div>
+        <button type="button" class="map-walk-voice" aria-pressed="false">
+          <svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zm12 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg>
+          Голос
+        </button>
+        <p class="map-walk-voice-error" role="status" hidden>Не удалось включить голос.</p>
+        <details hidden><summary>Все повороты</summary><ol></ol></details>`;
+      guidance.querySelector('.map-walk-voice').onclick = () => {
+        const request = navigation;
+        if (!request?.guidance) return;
+        walkVoiceEnabled = request.voice = !request.voice;
+        request.voiceError = false;
+        renderWalkGuidance(request);
+        if (request.voice) speakWalk(request,true);
+        else pauseWalkVoice();
+      };
       const moved = document.createElement('p');
       moved.className = 'map-walk-moved';
       moved.setAttribute('role','status');
@@ -1171,9 +1360,9 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       onward.className = 'map-walk-onward';
       onward.textContent = 'Автобус или машина';
       onward.hidden = true;
-      actions.append(action,origin,message,moved,manualStart,onward);
+      actions.append(action,origin,walkingSummary,guidance,moved,manualStart,onward);
       if (animalChoices) actions.append(animalChoices);
-    }
+    } else if (hasPosition) actions.append(walkingSummary);
     if (!hasPosition && listenHost.hidden) actions.remove();
     if (narration.hasChildNodes()) card.append(narration);
     const key = point.zone + '/' + point.id;
@@ -1245,15 +1434,17 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   function frameZone() {
     framing = 'zone';
     const rim = 23; // Half of a 44 px touch target, including its border.
-    const walk = focusedWalk(zoneGeometry().paths);
-    const extent = L.latLngBounds(walk ? [...walk.line,...walk.landmarks] : local().map(position).filter(Boolean));
+    const paths = zoneGeometry().paths;
+    const walk = focusedWalk(paths);
+    const extent = L.latLngBounds(walk ? [...walk.line,...walk.landmarks] :
+      [...local().map(position).filter(Boolean), ...paths.flatMap(path => path.line)]);
     for (const item of walk ? [] : local()) {
       const ring = boundary(item);
       if (ring) extent.extend(L.latLngBounds(ring));
     }
-    const header = toolbar.getBoundingClientRect();
-    map.fitBounds(extent, { paddingTopLeft: [rim, header.bottom - surface.getBoundingClientRect().top + rim],
-      paddingBottomRight: [rim, rim], maxZoom: calibration ? 19 : 2, animate: false });
+    const pad = cameraPadding();
+    map.fitBounds(extent, { paddingTopLeft: [pad.left + rim, pad.top + rim],
+      paddingBottomRight: [pad.right + rim, pad.bottom + rim], maxZoom: calibration ? 17 : 2, animate: false });
   }
 
   function focusedWalk(paths) {
@@ -1304,8 +1495,8 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       paddingBottomRight:[pad.right+15,pad.bottom+15],maxZoom:calibration ? 18 : 1,animate:false});
   }
 
-  function framePlace(point, zoom) {
-    framing = 'place';
+  function framePlace(point, zoom, mode = 'place') {
+    framing = mode;
     const rect = surface.getBoundingClientRect();
     const pad = cameraPadding();
     const anchor = L.point((pad.left + rect.width - pad.right)/2, (pad.top + rect.height - pad.bottom)/2);
@@ -1362,7 +1553,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     if (saved?.geographic === Boolean(calibration) && [saved.lat, saved.lng, saved.zoom].every(Number.isFinite)) {
       if (point && (saved.id !== state.id || saved.framing === 'place')) {
         framePlace(point, saved.zoom);
-      } else if (saved.framing === 'zone') {
+      } else if (saved.framing === 'zone' || !point && saved.framing === 'entrance') {
         frameZone();
       } else {
         framing = 'free';
@@ -1590,11 +1781,14 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     updateStatus();
     renderCard(point);
     if (!point && state.service) frameCategory();
+    else if (!point && flatZoneFocus !== zoneFocus) frameZone();
     else restoreCamera(point && position(point));
+    flatZoneFocus = zoneFocus;
     layoutServices();
     mapReady = true;
     drawing = false;
     saveView();
+    renderHeading();
   }
 
   function mount() {
@@ -1608,11 +1802,12 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     map.createPane('visitor-paths').style.zIndex = '410';
     map.createPane('visitor-services').style.zIndex = '630';
     map.createPane('visitor-navigation').style.zIndex = '615';
+    map.createPane('visitor-heading').style.zIndex = '625';
     map.attributionControl?.setPrefix(false).setPosition('bottomleft');
     const zoomControl = L.control.zoom({ position: 'bottomright', zoomInTitle: 'Увеличить', zoomOutTitle: 'Уменьшить' }).addTo(map);
     zoomControl.getContainer().addEventListener('click', zoomSelectedPlace, true);
     const mounted = map;
-    addTerrain(mounted).then(() => { if (map === mounted) showSurface(); });
+    requestAnimationFrame(() => { if (map === mounted) addTerrain(mounted); });
     layer = L.layerGroup().addTo(map);
     navigationLayer = L.layerGroup().addTo(map);
     hitChooser = guide.bindMarkerHitChooser({
@@ -1628,6 +1823,29 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     map.on('moveend', saveView);
     map.on('moveend zoomend', layoutServices);
     map.on('click', () => hitChooser.dismiss());
+  }
+
+  function removeFlatMap() {
+    if (!map) return;
+    hitChooser?.destroy();
+    map.remove();
+    map = hitChooser = flatHeading = null;
+    mapReady = terrainFailed = false;
+  }
+
+  function prepareLandscape() {
+    if (!preferLandscape || landscape || landscapeFailed || !window.createParkLandscape) return;
+    try {
+      landscape = window.createParkLandscape(surface,openPlace,() => {
+        landscape = null;
+        landscapeFailed = true;
+        show();
+      },terrainUrl,showSurface);
+    } catch {
+      surface.replaceChildren();
+      surface.classList.remove('maplibregl-map');
+      landscapeFailed = true;
+    }
   }
 
   function show() {
@@ -1651,6 +1869,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       refreshAlignment();
       return;
     }
+    headingButton.disabled = !calibration;
     const geometry = zoneGeometry();
     const {paths} = geometry;
     const walk = focusedWalk(paths);
@@ -1659,17 +1878,8 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     legend.querySelector('[data-all-walks]').href = '?view=3d#map/'+state.zone;
     legend.querySelector('[data-open]').hidden = !paths.some(p => p.status === 'open');
     legend.querySelector('[data-missing]').hidden = paths.length > 0;
-    if (calibration && !flatOnly && window.createParkLandscape) {
-      if (!landscape) {
-        try {
-          landscape = window.createParkLandscape(surface, openPlace, () => {
-            flatOnly = true;
-            landscape = null;
-            surface.setAttribute('aria-busy', 'true');
-            show();
-          }, terrainUrl, showSurface);
-        } catch { flatOnly = true; }
-      }
+    if (calibration) {
+      prepareLandscape();
       if (landscape) {
         const items = local().filter(visible);
         picker.replaceChildren(new Option('Выберите место',''));
@@ -1679,14 +1889,20 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
         filterHint.hidden = !!items.length;
         filterHint.textContent = 'В этой зоне таких мест нет.';
         renderCard(selectedPlace());
-        landscape.update({cameraPadding,items,geometry,walk,selected:next.id,zone:next.zone,position,alignment:calibration,filter:next.kind+'/'+next.service,overview:Boolean(next.transfer)});
+        landscape.update({cameraPadding,items,geometry,walk,selected:next.id,zone:next.zone,zoneFocus,
+          position,alignment:calibration,filter:next.kind+'/'+next.service,overview:Boolean(next.transfer)});
         updateDirections();
+        renderHeading();
         return;
       }
+    } else if (landscape) {
+      landscape.destroy();
+      landscape = null;
     }
     if (!map) mount();
     updateStatus();
     draw();
+    if (surface.hasAttribute('aria-busy')) showSurface();
     updateDirections();
   }
 
@@ -1726,14 +1942,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       }
       geometryByZone.clear();
       refreshNavigation();
-      if (recovered && map) {
-        hitChooser?.destroy();
-        map.remove();
-        map = null;
-        mapReady = false;
-        terrainFailed = false;
-        surface.setAttribute('aria-busy', 'true');
-      }
+      if (recovered) removeFlatMap();
       show();
       refreshEnclosureOutlines();
     }).finally(() => { refreshing = null; });
@@ -1779,12 +1988,16 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   window.addEventListener('online',guide.loadMapResidents);
   guide.loadMapResidents();
   document.addEventListener('parkcataloguechanged', refreshEnclosureOutlines);
-  document.addEventListener('visibilitychange', refreshEnclosureOutlines);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && navigation) navigation.lastReading = null;
+    refreshEnclosureOutlines();
+  });
   window.addEventListener('focus', () => {
     refreshAlignment();
     refreshEnclosureOutlines();
   });
   window.addEventListener('pagehide', () => {
+    headingTracker.stop();
     endNavigation();
     cancelOutlineRequest();
   });
@@ -1805,13 +2018,24 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
     if (navigation && !navigation.place && navigation.watch != null) endNavigation();
     else findVisitor();
   };
+  headingButton.onclick = () => {
+    syncHeadingLocation();
+    headingTracker.toggle();
+    headingTracker.updatePosition(navigation?.lastReading);
+  };
   summary.querySelector('.category-clear').onclick = () => openDirectory('service');
   categoryBack.onclick = () => openDirectory('service');
   zoneButtons.forEach(button => {
     button.disabled = false;
     button.onclick = () => {
       const zone = Number(button.dataset.zone);
-      if (zone !== state.zone) navigate({ zone, id: '' });
+      if (zone === state.zone && navigation?.route) {
+        updateDirections(true);
+        return;
+      }
+      if (searchOpen) setSearch(false);
+      zoneFocus += 1;
+      navigate({zone,id:'',kind:'all',service:''});
     };
   });
   picker.onchange = () => {
@@ -1823,8 +2047,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   closeSearchButton.onclick = closeSearch;
   host.addEventListener('keydown', event => {
     if (event.key === 'Tab' && !search.hidden && isFilterView()) {
-      const controls = [closeSearchButton, ...filterRows.querySelectorAll('.map-filter-row:not([hidden]) input'), moreFilters];
-      if (!filterReset.hidden) controls.push(filterReset);
+      const controls = [closeSearchButton, filterBulk, ...filterRows.querySelectorAll('.map-filter-row:not([hidden]) input'), moreFilters];
       const next = controls.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1);
       if (next < 0 || next >= controls.length || !controls.includes(document.activeElement)) {
         event.preventDefault();
@@ -1845,6 +2068,8 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   });
   function startMap(source) {
     if (source === false) {
+      landscape?.destroy();
+      landscape = null;
       status.textContent = 'Данные карты временно недоступны.';
       status.hidden = false;
       return;
@@ -1866,6 +2091,7 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
   }
   watchTransport(refreshPlaces);
   document.addEventListener('parkspecieslocationschanged',refreshPlaces);
+  prepareLandscape();
   window.parkGuideData.ready.then(startMap);
   window.parkGuideData.subscribe(source => {
     refreshEnclosureOutlines();

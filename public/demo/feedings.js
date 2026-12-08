@@ -11,6 +11,13 @@ import {parkSchedule as schedule} from './park-schedule.js';
   const featuredTitle=document.getElementById('feeding-feature-title');
   const featuredStatus=document.getElementById('feeding-feature-status');
   const featuredPlace=document.getElementById('feeding-feature-place');
+  const home=document.getElementById('park');
+  const homeFeeding=document.getElementById('home-next-feeding');
+  const homeFeedingsLink=document.getElementById('home-feedings-link');
+  const homeLabel=homeFeeding.querySelector('[data-feeding-label]');
+  const homeAnimal=homeFeeding.querySelector('[data-feeding-animal]');
+  const homeDay=homeFeeding.querySelector('[data-feeding-day]');
+  const homeTime=homeFeeding.querySelector('time');
   const agenda=document.getElementById('feeding-agenda');
   const dateValue=document.getElementById('visit-date-value');
   const status=document.getElementById('schedule-status'),retry=document.getElementById('retry-schedule');
@@ -202,6 +209,28 @@ import {parkSchedule as schedule} from './park-schedule.js';
     syncPhotos();
   }
   function refreshView(){render(location.hash.split('/')[1]);}
+
+  function renderHomeFeeding() {
+    const now=new Date();
+    const next=schedule.upcoming(now);
+    homeFeeding.hidden=!next;
+    homeFeedingsLink.hidden=Boolean(next);
+    if (!next) return;
+
+    const {day,events,active}=next;
+    const event=events[0];
+    const today=todayInPark(now);
+    const extras=events.length-1;
+    homeLabel.textContent=active ? 'Сейчас по программе' : 'Следующее кормление';
+    homeAnimal.textContent=event.name+(extras ? ' и ещё '+extras : '');
+    homeDay.textContent=day===today ? 'Сегодня' :
+      day===shiftDay(today,1,today) ? 'Завтра' : shortDate.format(parseDay(day));
+    const time=active ? event.end : event.start;
+    homeTime.dateTime=day+'T'+time;
+    homeTime.textContent=active ? 'до '+time : time;
+    homeFeeding.href='#feed/'+(extras ? 'all' : event.id)+'/'+day;
+  }
+
   retry.onclick=()=>schedule.load();
   remind.onclick=()=>{
     if(!selected||selected.status==='cancelled')return;
@@ -214,6 +243,10 @@ import {parkSchedule as schedule} from './park-schedule.js';
     hint.textContent='Сохраните событие в календаре телефона.';
   };
   function showScreen(screen){
+    if(screen==='park'){
+      if(schedule.state==='idle')schedule.load({refresh:false});
+      renderHomeFeeding();
+    }
     if(screen!=='feed'){
       if(calendar.open)calendar.close();
       return;
@@ -230,6 +263,7 @@ import {parkSchedule as schedule} from './park-schedule.js';
   document.addEventListener('conceptscreen',event=>showScreen(event.detail));
   document.addEventListener('parkcatalogready',syncPhotos);
   schedule.subscribe(()=>{
+    if(home.classList.contains('current'))renderHomeFeeding();
     if(!document.getElementById('feed').classList.contains('current'))return;
     refreshView();
     if (calendar.open) {
@@ -239,13 +273,21 @@ import {parkSchedule as schedule} from './park-schedule.js';
       if (day) calendarDays.querySelector('[tabindex="0"]')?.focus();
     }
   });
+  window.addEventListener('online',()=>{
+    if(home.classList.contains('current') && schedule.state==='error')schedule.load({refresh:false});
+  });
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden && window.parkGuideData.current===null && document.getElementById('feed').classList.contains('current')){
+    if(document.hidden)return;
+    const onHome=home.classList.contains('current');
+    if(onHome)renderHomeFeeding();
+    if(window.parkGuideData.current===null && (onHome || document.getElementById('feed').classList.contains('current'))){
       schedule.load({refresh:false});
     }
   });
   setInterval(()=>{
-    if(document.hidden || !document.getElementById('feed').classList.contains('current'))return;
+    if(document.hidden)return;
+    if(home.classList.contains('current'))renderHomeFeeding();
+    if(!document.getElementById('feed').classList.contains('current'))return;
     if(renderedToday!==schedule.today() || !document.getElementById('feed').contains(document.activeElement))refreshView();
   },60000);
   showScreen(document.querySelector('main > .screen.current')?.id);

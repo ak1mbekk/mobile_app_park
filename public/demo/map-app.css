@@ -161,8 +161,43 @@ button,input,select{font:inherit}button,a{touch-action:manipulation}button{color
   background:var(--paper-strong); color:var(--ink); box-shadow:var(--shadow); cursor:pointer;
 }
 #map .map-locate[aria-busy="true"] { color:#215fce; }
+#map :is(.map-heading-host,.map-heading-marker) { pointer-events:none; }
+#map .map-heading-marker { display:grid; width:42px; height:42px; }
+#map .map-heading-marker svg {
+  width:42px; height:42px; overflow:visible; fill:#2168d4; stroke:#fff; stroke-width:2.5;
+  stroke-linejoin:round; filter:drop-shadow(0 1px 3px rgb(15 31 44 / .35));
+}
+#map .map-heading-marker path { display:none; }
+#map .map-heading-marker[data-source] path { display:block; }
+#map .map-heading-marker[data-source] circle { display:none; }
+#map .map-heading-marker[data-source="gps"] path { fill:#fff; stroke:#2465bd; }
 #map .map-status[data-locate] { top:auto; bottom:calc(var(--map-ui-bottom) + var(--map-zoom-stack) + 12px); left:auto; right:calc(var(--map-right-edge) + 56px); max-width:calc(100% - var(--map-left-edge) - var(--map-right-edge) - 56px); }
 #map :is(.map-walk-status,.map-walk-moved,.map-walk-note) { flex-basis:100%; margin:0; color:var(--muted); font-size:13px; line-height:1.35; }
+#map .map-walk-summary:not([hidden]) {
+  display:flex; flex:1 1 100%; flex-wrap:wrap; align-items:baseline; gap:4px 12px;
+}
+#map .map-walk-summary .map-walk-status { flex-basis:auto; }
+#map .map-walk-estimate { font-weight:650; color:var(--z-ink); font-variant-numeric:tabular-nums; }
+#map .map-walk-guidance:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  flex:1 1 100%; gap:4px 8px; padding:4px 8px 4px 12px;
+  border:1px solid var(--z-line); border-radius:12px; background:var(--z-cloud); color:var(--z-ink);
+}
+#map .map-walk-instruction { display:flex; align-items:center; gap:8px; min-height:44px; }
+#map .map-walk-cue { margin:0; font-weight:650; overflow-wrap:anywhere; }
+#map .map-walk-arrow { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#map .map-walk-arrow path { display:none; }
+#map [data-direction="left"] .map-turn-left,
+#map [data-direction="right"] .map-turn-right,
+#map [data-direction="straight"] .map-go-straight { display:block; }
+#map .map-walk-voice { min-height:44px; gap:6px; padding:0 8px; }
+#map .map-walk-voice[aria-pressed="true"] { background:var(--z-zone-one); color:var(--z-ink); font-weight:700; }
+#map .map-walk-guidance details,
+#map .map-walk-voice-error { grid-column:1 / -1; margin:0; font-size:.875rem; }
+#map .map-walk-guidance summary { min-height:44px; align-content:center; cursor:pointer; }
+#map .map-walk-guidance ol { margin:0 0 8px; padding-inline-start:24px; }
+#map .map-walk-guidance li + li { margin-block-start:4px; }
+#map .map-result[data-navigating] :is(.map-walk-summary,.map-walk-guidance) { order:-1; }
 #map #map-route-animals { flex-basis:100%; display:grid; gap:8px; }
 #map .map-species-places { display:grid; }
 #map .map-species-places a {

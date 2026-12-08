@@ -30,6 +30,28 @@ export function nextFeeding(events, day, now) {
   return {events:next ? published.filter(event => event.start === next.start) : [], active:false};
 }
 
+export function nextScheduledFeeding(programme, now) {
+  if (!programme) return null;
+  const today = todayInPark(now);
+  const current = nextFeeding(eventsForDay(programme,today),today,now);
+  if (current.events.length) return {day:today,...current};
+
+  const future = Object.keys(programme.byDate).filter(day => day > today);
+  if (programme.daily.some(event => event.status !== 'cancelled')) {
+    let regularDay = shiftDay(today,1,today);
+    // Date-specific programmes replace the regular schedule for that day.
+    while (regularDay < lastDay && Object.hasOwn(programme.byDate,regularDay)) {
+      regularDay = shiftDay(regularDay,1,today);
+    }
+    if (regularDay > today && !Object.hasOwn(programme.byDate,regularDay)) future.push(regularDay);
+  }
+  for (const day of future.sort()) {
+    const slot = nextFeeding(eventsForDay(programme,day),day,now);
+    if (slot.events.length) return {day,...slot};
+  }
+  return null;
+}
+
 export function feedingView(programme, day, eventId, now) {
   const events = eventsForDay(programme, day);
   const {events:upcoming, active} = nextFeeding(events, day, now);

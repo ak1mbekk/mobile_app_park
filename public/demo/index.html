@@ -6,35 +6,14 @@
 <script src="guide-theme.js"></script>
 <script src="guide-history.js"></script>
 <script src="guide-tab-motion.js"></script>
-<script>
-  (() => {
-    const parkMonth = new Intl.DateTimeFormat('en', {timeZone:'Europe/Minsk', month:'numeric'});
-    const hourMs = 60 * 60 * 1000;
-    let timer;
-    function updateSeason() {
-      clearTimeout(timer);
-      const now = Date.now();
-      const month = Number(parkMonth.format(now));
-      document.documentElement.classList.toggle('winter-mascots', month === 12 || month <= 2);
-      // Recheck on the hour so an open screen also changes at Minsk midnight.
-      if (!document.hidden) timer = setTimeout(updateSeason, hourMs - now % hourMs);
-    }
-    updateSeason();
-    window.addEventListener('pageshow', updateSeason);
-    document.addEventListener('visibilitychange', updateSeason);
-  })();
-  if (/^#map(?:\/|$)/.test(location.hash) || new URLSearchParams(location.search).get('layout') === 'map') {
-    window.parkGuideHistory.replaceDocument('map.html' + location.search + (location.hash || '#map/1'));
-  }
-  if (location.hash === '#directions') window.parkGuideHistory.replaceDocument('map.html#map/1/directions');
-</script>
+<script src="guide-entry.js"></script>
 <link rel="icon" href="assets/park-favicon.png">
 <link rel="apple-touch-icon" href="assets/park-touch-icon.png">
 <link rel="manifest" href="guide.webmanifest">
 <link rel="stylesheet" href="base.css"><link rel="stylesheet" href="visitor.css">
 <link rel="stylesheet" href="vendor/park-menu/menu.css"><link rel="stylesheet" href="guide-shell.css"><link rel="stylesheet" href="catalog-editorial.css">
-<link rel="stylesheet" href="park-home.css?v=profile4">
-<link rel="stylesheet" href="guide-ui.css">
+<link rel="stylesheet" href="park-home.css?v=profile6">
+<link rel="stylesheet" href="guide-ui.css?v=146">
 <link rel="stylesheet" href="feedings.css">
 </head><body class="in-guide">
 <header class="guide-header"><div class="guide-bar">
@@ -44,8 +23,14 @@
     <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M19.07 4.93l-1.42 1.42m-11.3 11.3-1.42 1.42"/></svg>
   </button>
   <div class="z-mascot" aria-hidden="true">
-    <img src="assets/park-search-raccoon.webp" width="720" height="626" alt="" fetchpriority="high">
-    <span class="z-mascot-paws"><img src="assets/park-search-raccoon.webp" width="720" height="626" alt=""></span>
+    <picture>
+      <source data-winter-mascot media="not all" srcset="assets/park-search-raccoon-winter.webp">
+      <img src="assets/park-search-raccoon.webp" width="720" height="626" alt="" fetchpriority="high">
+    </picture>
+    <picture class="z-mascot-paws">
+      <source data-winter-mascot media="not all" srcset="assets/park-search-raccoon-winter.webp">
+      <img src="assets/park-search-raccoon.webp" width="720" height="626" alt="">
+    </picture>
   </div>
 </div></header>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><symbol id="atlas-map" viewBox="0 0 24 24"><path d="m3 6 5-2 8 3 5-2v13l-5 2-8-3-5 2Z M8 4v13m8-10v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol><symbol id="aki-arrow" viewBox="0 0 24 24"><path d="m12 5-7 7 7 7M5 12h15" fill="none" stroke="currentColor" stroke-width="2"/></symbol><symbol id="z-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol><symbol id="z-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol><symbol id="z-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></symbol><symbol id="z-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l4 2"/></symbol><symbol id="z-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M6 10v11h4v-6h4v6h4V10"/></symbol><symbol id="z-paw" viewBox="0 0 24 24"><path d="M6.2 16c1.8-2.9 3.3-5.2 5.8-5.2s4 2.3 5.8 5.2c1.8 3-1.1 4.7-3.2 3.8a6.8 6.8 0 0 0-5.2 0C7.3 20.7 4.4 19 6.2 16Z"/><ellipse cx="4.6" cy="10.2" rx="1.5" ry="2"/><ellipse cx="9" cy="6.1" rx="1.5" ry="2"/><ellipse cx="15" cy="6.1" rx="1.5" ry="2"/><ellipse cx="19.4" cy="10.2" rx="1.5" ry="2"/></symbol><symbol id="z-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.3"/></symbol><symbol id="z-tour" viewBox="0 0 24 24"><path d="m3 16 3-10h4v10m4 0V6h4l3 10M10 11h4"/><circle cx="6.5" cy="16.5" r="3.5"/><circle cx="17.5" cy="16.5" r="3.5"/></symbol><symbol id="z-ticket" viewBox="0 0 24 24"><path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4Zm12 1v2m0 2v2m0 2v2"/></symbol><symbol id="z-mammal" viewBox="0 0 24 24"><path d="M3 17c-3-2-2-8 1-9 2-1 4 0 4 2 0 1-1 2-2 2 0 2 2 2 3 1 1-3 2-4 5-4l2-5 1 4 3-3-1 5 3 2-1 2-4 1-2 3 3 1v1H6l-3-3Z"/></symbol><symbol id="z-bird" viewBox="0 0 24 24"><path d="m2 15 6-1 4-6c2-4 6-4 7 0l3 1-3 2c-1 6-5 8-10 7l-1 2H6l2-3-6 1Z"/></symbol><symbol id="z-all" viewBox="0 0 24 24"><circle cx="7" cy="7" r="3.6"/><circle cx="17" cy="7" r="3.6"/><circle cx="7" cy="17" r="3.6"/><circle cx="17" cy="17" r="3.6"/></symbol></svg>
@@ -65,16 +50,27 @@
   <span><svg aria-hidden="true"><use href="#atlas-map"/></svg>Карта парка</span>
 </a>
 <nav class="z-actions" aria-label="Посещение парка">
-  <div class="z-quick">
-    <a href="#feed">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-clock"/></svg>
-      <span>Кормления</span>
-    </a>
-    <a href="#audio">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>
-      <span>Аудиогид</span>
-    </a>
-  </div>
+  <a class="z-next-feeding" id="home-next-feeding" href="#feed" hidden>
+    <span class="z-next-feeding-copy">
+      <span data-feeding-label>Следующее кормление</span>
+      <strong data-feeding-animal></strong>
+    </span>
+    <span class="z-next-feeding-slot">
+      <span data-feeding-day></span>
+      <time></time>
+    </span>
+    <svg aria-hidden="true"><use href="#z-arrow"/></svg>
+  </a>
+  <a class="z-action-plate" id="home-feedings-link" href="#feed">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-clock"/></svg>
+    <span>Кормления</span>
+    <svg aria-hidden="true"><use href="#z-arrow"/></svg>
+  </a>
+  <a class="z-action-plate" href="#audio">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>
+    <span>Аудиогид</span>
+    <svg aria-hidden="true"><use href="#z-arrow"/></svg>
+  </a>
   <a class="z-visit-card" href="#visit" aria-labelledby="home-visit-title" aria-describedby="home-visit-description">
     <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#z-ticket"/></svg>
     <span class="z-visit-copy">
@@ -88,12 +84,11 @@
 <a class="z-gallery-skip" href="#park">К нижнему меню</a>
 <h2 id="home-animals-title">Обитатели парка</h2>
 <div class="z-gallery" id="home-animal-gallery"><div class="z-gallery-track">
-  <a class="z-gallery-caracal" href="#species/karakal"><img src="assets/caracal.webp" alt="" loading="lazy" decoding="async"><strong>Каракал</strong></a>
-  <a class="z-gallery-llama" href="#species/lama"><img src="assets/species/lama.webp" alt="" loading="lazy" decoding="async"><strong>Лама</strong></a>
+  <a href="#species/karakal"><img src="assets/caracal.webp" alt="" loading="lazy" decoding="async"><strong>Каракал</strong></a>
+  <a href="#species/lama"><img src="assets/species/lama.webp" alt="" loading="lazy" decoding="async"><strong>Лама</strong></a>
   <a href="#animal"><img src="assets/capybara.webp" alt="" loading="lazy" decoding="async"><strong>Капибара</strong></a>
-  <a class="z-gallery-raccoon" href="#species/enot-poloskun"><img src="assets/raccoon.webp" alt="" loading="lazy" decoding="async"><strong>Енот-полоскун</strong></a>
+  <a href="#species/enot-poloskun"><img src="assets/raccoon.webp" alt="" loading="lazy" decoding="async"><strong>Енот-полоскун</strong></a>
 </div></div></section>
-<address class="z-locality">Деревня Глинище · Барановичский район</address>
 </div></section>
 <section class="screen visitor-screen" id="audio" aria-labelledby="audio-title">
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -123,7 +118,7 @@
   <div class="catalog">
     <div class="catalog-heading"><button type="button" class="cat-back" data-guide-back="park" aria-label="Назад"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#aki-arrow"/></svg></button><h1 id="catalog-title" tabindex="-1">Животные</h1><button id="catalog-search-toggle" type="button" aria-label="Поиск животных" aria-expanded="false" aria-controls="animalSearchPanel"><svg class="p-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5 5"/></svg></button></div>
     <label class="search" id="animalSearchPanel" hidden><svg class="p-icon ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5 5"/></svg><input id="animalSearch" type="search" aria-label="Найти животное" placeholder="Найти животное" autocomplete="off" enterkeyhint="search"></label>
-    <div id="animalClasses" class="catalog-classes" role="group" aria-label="Группы животных" hidden></div>
+    <div id="animalClasses" class="catalog-classes" role="group" aria-label="Фильтр по группам животных" hidden></div>
     <p id="catalog-count" role="status" aria-live="polite" aria-atomic="true"></p>
     <p id="catalog-source-error" class="empty" role="status" hidden>Каталог временно недоступен. Попробуйте обновить страницу.</p>
     <div class="animalgrid" id="catalog-list">
@@ -300,7 +295,10 @@
         </div>
       </div>
     </section>
-    <span class="dock-mascot" aria-hidden="true"><img src="assets/park-dock-raccoon.webp" width="540" height="225" alt=""></span>
+    <picture class="dock-mascot" aria-hidden="true">
+      <source data-winter-mascot media="not all" srcset="assets/park-dock-raccoon-winter.webp">
+      <img src="assets/park-dock-raccoon.webp" width="540" height="225" alt="">
+    </picture>
   </div>
 </section>
 <section id="profile" class="screen visitor-screen" aria-labelledby="profile-title">
@@ -315,10 +313,13 @@
         <p id="profile-offline-status" class="z-sr" role="status">Проверяем сохранённые данные…</p>
       </div>
       <span class="profile-offline-symbol">
-        <svg class="profile-offline-progress" viewBox="0 0 32 32" role="progressbar" aria-label="Скачивание путеводителя" aria-valuemin="0" aria-valuemax="100">
-          <circle class="offline-track" cx="16" cy="16" r="13"/>
-          <circle class="offline-fill" cx="16" cy="16" r="13" pathLength="100" transform="rotate(-90 16 16)"/>
-        </svg>
+        <span class="profile-offline-progress" role="progressbar" aria-label="Скачивание путеводителя" aria-valuemin="0" aria-valuemax="100">
+          <span class="offline-progress-copy" aria-hidden="true">
+            <svg class="offline-download-icon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>
+            <svg class="offline-wait-icon" viewBox="0 0 24 24"><path d="M8.5 4.8A14 14 0 0 1 22 8.5M2 8.5a14 14 0 0 1 3.3-2.2m.2 6.2a9 9 0 0 1 3.7-2.1M14 10a9 9 0 0 1 4.5 2.5m-9.5 4a4.2 4.2 0 0 1 6 0M12 20h.01M3 3l18 18"/></svg>
+            <span data-offline-percent>0%</span>
+          </span>
+        </span>
         <svg class="profile-offline-check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
       </span>
     </section>
@@ -336,7 +337,10 @@
       Политика конфиденциальности парка · PDF
       <svg class="p-icon" aria-hidden="true"><use href="#guide-external"/></svg>
     </a>
-    <span class="dock-mascot" aria-hidden="true"><img src="assets/park-dock-raccoon.webp" width="540" height="225" alt=""></span>
+    <picture class="dock-mascot" aria-hidden="true">
+      <source data-winter-mascot media="not all" srcset="assets/park-dock-raccoon-winter.webp">
+      <img src="assets/park-dock-raccoon.webp" width="540" height="225" alt="">
+    </picture>
   </div>
 </section>
 <section id="sign-in" class="screen visitor-screen" aria-labelledby="sign-in-title">
@@ -464,63 +468,7 @@
   <a href="map.html#map/1" data-map-zone><span class="slide-tabs-icon" aria-hidden="true"><svg><use href="#atlas-map"/></svg></span><span>Карта</span></a>
   <a href="#profile"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#profile-person"/></svg></span><span>Профиль</span></a>
 </nav>
-<script>
-  (() => {
-    const screens = [...document.querySelectorAll('main > .screen')];
-    const dock = document.querySelector('.z-dock');
-    const tabs = [...dock.querySelectorAll('a')];
-    function syncDockHeight() {
-      document.documentElement.style.setProperty('--guide-dock-rendered-height', `${dock.getBoundingClientRect().height}px`);
-    }
-    syncDockHeight();
-    if ('ResizeObserver' in window) new ResizeObserver(syncDockHeight).observe(dock, {box:'border-box'});
-    const tabByScreen = {species:'animals', animal:'animals', audio:'park',
-      visit:'park', tours:'park', feed:'park', visitor:'park', 'sign-in':'profile', tickets:'profile'};
-    const visitor = document.getElementById('visitor');
-    const visitorHeading = visitor.querySelector('h1');
-    const visitorOverview = visitor.querySelector('.visit-guide-list');
-    const visitorTopic = visitor.querySelector('.visit-topic');
-    const overviewTitle = visitorHeading.textContent;
-    const visitTopics = new Map([...visitor.querySelectorAll('details[data-visit-topic]')].map(detail => {
-      const summary = detail.querySelector('summary');
-      return [detail.dataset.visitTopic, {detail, content:summary.nextElementSibling, title:summary.textContent.trim()}];
-    }));
-    let activeTopic;
-
-    function showVisitorTopic(topic) {
-      const next = visitTopics.get(topic);
-      if (next === activeTopic) return;
-      if (activeTopic) activeTopic.detail.append(activeTopic.content);
-      if (next) visitorTopic.append(next.content);
-      visitorOverview.hidden = Boolean(next);
-      visitorTopic.hidden = !next;
-      visitorHeading.textContent = next?.title ?? overviewTitle;
-      activeTopic = next;
-    }
-
-    window.showGuideScreen = (route, subsection) => {
-      const active = screens.find(screen => screen.id === route) || screens[0];
-      if (active === visitor) showVisitorTopic(subsection);
-      for (const screen of screens) screen.classList.toggle('current',screen === active);
-      document.body.classList.toggle('guide-home-current',active.id === 'park');
-      document.body.classList.toggle('guide-header-hidden',active.id === 'visit' || active.id === 'profile');
-      const hash = '#' + (tabByScreen[active.id] || active.id);
-      const next = tabs.find(link => link.hash === hash);
-      const previous = dock.querySelector('[aria-current="page"]');
-      if (previous !== next) {
-        previous?.removeAttribute('aria-current');
-        next?.setAttribute('aria-current','page');
-        dock.style.setProperty('--tabs-target',tabs.indexOf(next));
-      }
-      return active;
-    };
-    const [route, subsection] = location.hash.slice(1).split('/');
-    if (route !== 'map' && route !== 'directions') {
-      window.showGuideScreen(route, subsection);
-      window.parkGuideStartTabMotion?.();
-    }
-  })();
-</script>
+<script src="guide-screen.js"></script>
 <script src="places.js"></script><script src="guide-config.js"></script><script src="guide-data.js"></script>
-<script src="audio-stops.js"></script><script src="guide-audio-updates.js"></script><script src="audio-guide.js"></script><script src="catalog-window.js"></script><script src="catalog.js"></script><script src="home-gallery.js"></script><script type="module" src="feedings.js"></script><script src="guide-offline.js"></script><script src="park-home.js"></script>
+<script src="audio-stops.js"></script><script src="guide-audio-updates.js"></script><script src="audio-guide.js"></script><script src="catalog-window.js"></script><script src="catalog.js"></script><script src="home-gallery.js"></script><script type="module" src="feedings.js"></script><script src="guide-offline.js?v=148"></script><script src="park-home.js"></script>
 </body></html>

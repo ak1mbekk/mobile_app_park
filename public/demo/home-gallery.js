@@ -26,7 +26,6 @@
   }, {root:viewport, rootMargin:`0px ${photoPreloadDistance}px`}) : null;
   const seed = [...track.children];
   const featuredSlugs = seed.map(card => card.hash === '#animal' ? 'kapibara' : card.hash.slice(9));
-  const photoClasses = new Map(seed.map((card, index) => [featuredSlugs[index],card.className]));
   let cards = seed;
   let copies = [];
   let animation;
@@ -53,7 +52,6 @@
     const caption = document.createElement('strong');
     card.href = animal.slug === 'kapibara' && !window.parkGuideData.live
       ? '#animal' : '#species/' + encodeURIComponent(animal.slug);
-    card.className = photoClasses.get(animal.slug) || '';
     card.title = animal.name;
     image.alt = '';
     image.loading = 'lazy';

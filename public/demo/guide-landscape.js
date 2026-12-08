@@ -97,7 +97,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
   let nightPalette = isNight();
   const map = new gl.Map({
     container: surface, center: [26.014,53.096], zoom: 16.5, pitch: 50, bearing: -12,
-    pixelRatio: Math.min(window.devicePixelRatio, 2),
+    pixelRatio: Math.min(window.devicePixelRatio, 1.5),
     localFontFamily: 'Arial', minZoom: 14, maxZoom: 20, maxPitch: 68,
     locale: {
       'NavigationControl.ZoomIn': 'Увеличить масштаб',
@@ -118,6 +118,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
   map.addControl(new gl.NavigationControl({visualizePitch:true}), 'bottom-right');
   let latest, cameraKey, lastAlignment, ready = false, stopped = false;
   let frameCurrent;
+  let handledZoneFocus = 0;
   function applyPalette() {
     if (!ready || stopped) return;
     if (nightPalette === isNight()) return;
@@ -136,18 +137,26 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     frameCurrent?.();
   });
   observer.observe(surface);
-  function fail() {
+  function destroy() {
     if (stopped) return;
     stopped = true;
     document.removeEventListener('park-theme-change', applyPalette);
     observer.disconnect();
     map.remove();
+  }
+  function fail() {
+    if (stopped) return;
+    destroy();
     fallback();
   }
   map.getCanvas().addEventListener('webglcontextlost', () => setTimeout(fail), {once:true});
   map.on('error', e => { if (e.sourceId === 'land' || !map.getStyle()) fail(); });
 
-  const pendingPhotos = new Set();
+  const requestedPhotos = new Set();
+  const photoCanvas = document.createElement('canvas');
+  photoCanvas.width = photoCanvas.height = 72;
+  const photoContext = photoCanvas.getContext('2d',{willReadFrequently:true});
+  let photoPlaceholder, zonePhotos = [], activePhotoLoads = 0, detailsEnabled = false;
   // Fences follow the measured plan perimeter. Rail and post dimensions are symbolic.
   function addFence(ring, {rails, edges, posts}, closed = true) {
     const deg = 1 / 111320;
@@ -177,8 +186,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       }
     });
   }
-  function pin(id, item) {
-    if (map.hasImage(id)) return;
+  function drawPin(item) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 72;
     const ctx = canvas.getContext('2d',{willReadFrequently:true});
@@ -209,38 +217,63 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       }
     }
     ctx.restore();
-    map.addImage(id, ctx.getImageData(0,0,72,72), {pixelRatio:2});
-    const photo = item.species?.map(window.parkGuide.speciesPortrait).find(Boolean);
-    if (!photo || pendingPhotos.has(id)) return;
-    pendingPhotos.add(id);
-    const img = new Image();
-    img.onload = () => {
-      if (stopped) return;
-      ctx.beginPath(); ctx.arc(36,36,26,0,2*Math.PI); ctx.clip();
-      const side = Math.min(img.width,img.height);
-      ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,9,9,54,54);
-      map.updateImage(id,ctx.getImageData(0,0,72,72));
-    };
-    img.src = photo;
+    return ctx.getImageData(0,0,72,72);
   }
-  let mountedGeometry, mountedAlignment, projectedAreas, projectedBuildings, pathSources;
+
+  function pin(id, item, photo) {
+    if (map.hasImage(id)) return;
+    const image = photo ? (photoPlaceholder ??= drawPin({})) : drawPin(item);
+    map.addImage(id,image,{pixelRatio:2});
+  }
+
+  function warmPhotos() {
+    if (!detailsEnabled || stopped || !photoContext || map.isMoving()) return;
+    const bounds = map.getBounds();
+    for (const {photo,coordinates} of zonePhotos) {
+      if (activePhotoLoads >= 4) break;
+      if (requestedPhotos.has(photo) || !bounds.contains(coordinates)) continue;
+      requestedPhotos.add(photo);
+      activePhotoLoads++;
+      const img = new Image();
+      img.decoding = 'async';
+      const done = () => {
+        activePhotoLoads--;
+        warmPhotos();
+      };
+      img.onload = () => {
+        if (!stopped && img.naturalWidth && img.naturalHeight) {
+          const ctx = photoContext;
+          ctx.putImageData(photoPlaceholder,0,0);
+          ctx.save();
+          ctx.beginPath(); ctx.arc(36,36,26,0,2*Math.PI); ctx.clip();
+          const side = Math.min(img.naturalWidth,img.naturalHeight);
+          ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,9,9,54,54);
+          ctx.restore();
+          map.updateImage(photo,ctx.getImageData(0,0,72,72));
+        }
+        done();
+      };
+      img.onerror = done;
+      img.src = photo;
+    }
+  }
+  let mountedGeometry, mountedAlignment, projectedAreas, projectedSections, projectedBuildings, pathSources, railGeometry;
 
   function mountGeometry(geometry, alignment) {
     if (geometry === mountedGeometry) return;
     mountedGeometry = geometry;
-    const fence = {rails:[], edges:new Set(), posts:new Set()};
     projectedAreas = geometry.contours.map(({id,attached,ring}) => {
       const coordinates = ring.map(p => [p.lng,p.lat]);
-      addFence(coordinates,fence);
       return {id,attached,polygon:{type:'Polygon',coordinates:[[...coordinates,coordinates[0]]]}};
     });
-    const sections = geometry.fenceSections.map(line => {
-      const coordinates = line.map(p => [p.lng,p.lat]);
-      addFence(coordinates,fence,false);
-      return {type:'Feature',properties:{},geometry:{type:'LineString',coordinates}};
-    });
-    map.getSource('fenceSections').setData(collection(sections));
-    map.getSource('rails').setData(collection(fence.rails));
+    projectedSections = geometry.fenceSections.map(line => ({
+      type:'Feature',properties:{},geometry:{type:'LineString',coordinates:line.map(p => [p.lng,p.lat])},
+    }));
+    map.getSource('fenceSections').setData(collection(projectedSections));
+    if (railGeometry) {
+      map.getSource('rails').setData(collection([]));
+      railGeometry = null;
+    }
     if (alignment === mountedAlignment) return;
     mountedAlignment = alignment;
     const projection = window.parkProjection;
@@ -251,6 +284,15 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       });
       return {zone,place,base,height,polygon:{type:'Polygon',coordinates:[[...coordinates,coordinates[0]]]}};
     });
+  }
+
+  function drawRails() {
+    if (!detailsEnabled || stopped || !mountedGeometry || railGeometry === mountedGeometry || map.getZoom() < 16) return;
+    const fence = {rails:[],edges:new Set(),posts:new Set()};
+    for (const area of projectedAreas) addFence(area.polygon.coordinates[0].slice(0,-1),fence);
+    for (const line of projectedSections) addFence(line.geometry.coordinates,fence,false);
+    map.getSource('rails').setData(collection(fence.rails));
+    railGeometry = mountedGeometry;
   }
 
   function updatePathSources(geometry, walk) {
@@ -277,6 +319,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     if (!ready || stopped) return;
     mountGeometry(geometry, latest.alignment);
     drawAreas(new Set(latest.items.map(item => item.id)), latest.selected);
+    drawRails();
   }
 
   function update(payload) {
@@ -290,6 +333,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       cameraKey = null;
     }
     const points = [], bounds = new gl.LngLatBounds();
+    zonePhotos = [];
     const ids = new Set(items.map(item => item.id));
     let target, preferredBearing;
     for (const item of items) {
@@ -308,7 +352,12 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       bounds.extend(xy);
       const photo = item.species?.map(window.parkGuide.speciesPortrait).find(Boolean);
       props.icon = photo || item.symbol || item.service || 'paw';
-      pin(props.icon,item);
+      pin(props.icon,item,photo);
+      if (photo) {
+        const job = {photo,coordinates:xy};
+        if (chosen) zonePhotos.unshift(job);
+        else zonePhotos.push(job);
+      }
       points.push({type:'Feature',properties:props,geometry:{type:'Point',coordinates:xy}});
     }
     map.getSource('points').setData(collection(points));
@@ -325,7 +374,7 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     const category = payload.filter.startsWith('service/') && payload.filter !== 'service/';
     if (map.getLayoutProperty('locations','icon-allow-overlap') !== category)
       map.setLayoutProperty('locations','icon-allow-overlap',category);
-    const key = [zone,selected,payload.filter,payload.walk?.id,payload.overview].join('/');
+    const key = [zone,selected,payload.filter,payload.walk?.id,payload.overview,payload.zoneFocus].join('/');
     const frame = (animate = false) => {
       const padding = payload.cameraPadding();
       if (target) {
@@ -346,28 +395,32 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
         for (const ll of payload.walk.landmarks) extent.extend([ll.lng,ll.lat]);
         map.fitBounds(extent,{padding:{top:85,bottom:118,left:56,right:56},maxZoom:18.3,
           pitch:22,bearing:0,duration:0});
-      } else if (!bounds.isEmpty()) {
-        const center = bounds.getCenter();
-        const view = map.cameraForBounds(bounds,{padding:{top:76,bottom:40,left:24,right:24},maxZoom:17.8});
-        const portrait = surface.clientHeight > surface.clientWidth * 1.35;
-        if (geometry.paths.length && payload.filter === 'all/') {
-          const network = new gl.LngLatBounds();
-          for (const path of geometry.paths) for (const ll of path.line) network.extend([ll.lng,ll.lat]);
-          map.fitBounds(network,{padding:{top:80,bottom:60,left:30,right:30},maxZoom:17.8,
-            pitch:portrait ? 25 : 33,bearing:0,duration:0});
+      } else {
+        if (payload.filter === 'all/') {
+          for (const path of geometry.paths) for (const ll of path.line) bounds.extend([ll.lng,ll.lat]);
+        }
+        if (bounds.isEmpty()) return;
+        if (bounds.getEast() === bounds.getWest() && bounds.getNorth() === bounds.getSouth()) {
+          map.jumpTo({center:bounds.getCenter(),zoom:17,padding,pitch:0,bearing:0});
         } else {
-          map.jumpTo({center:view?.center || center,zoom:view?.zoom || 16.5,pitch:44,bearing:-10,
-            padding:{top:64,bottom:32,left:18,right:18}});
+          const inset = Object.fromEntries(Object.entries(padding).map(([edge, value]) => [edge,value+24]));
+          map.fitBounds(bounds,{padding:inset,maxZoom:17,pitch:18,bearing:0,duration:animate ? 240 : 0});
         }
       }
     };
     frameCurrent = target || category ? frame : null;
     if (cameraKey !== key) {
-      const animate = selected && cameraKey?.split('/')[0] === String(zone) &&
+      const requestedZone = handledZoneFocus !== payload.zoneFocus;
+      const animate = Boolean(cameraKey) && (requestedZone || selected && cameraKey.split('/')[0] === String(zone)) &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      handledZoneFocus = payload.zoneFocus;
       cameraKey = key;
       map.resize();
       if (!payload.overview) frame(animate);
+    }
+    if (!map.isMoving()) {
+      drawRails();
+      warmPhotos();
     }
   }
   let navigationState;
@@ -410,6 +463,33 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     navigationState = {visitor,route,focus:focus || pendingFocus,padding,ends,badges,overview};
     drawNavigation();
   }
+  let headingView, visitorHeading;
+  function drawHeading() {
+    if (!ready || stopped || !headingView) return;
+    const {point,angle,source,padding,focus,makeMarker} = headingView;
+    if (!point) {
+      visitorHeading?.remove();
+      visitorHeading = null;
+      return;
+    }
+    if (!visitorHeading) {
+      visitorHeading = new gl.Marker({element:makeMarker(),anchor:'center',
+        rotationAlignment:'map',pitchAlignment:'map'});
+      visitorHeading.setLngLat([point.lng,point.lat]).addTo(map);
+    } else visitorHeading.setLngLat([point.lng,point.lat]);
+    const visual = visitorHeading.getElement();
+    if (source) visual.dataset.source = source;
+    else delete visual.dataset.source;
+    visitorHeading.setRotation(angle ?? 0);
+    if (focus) {
+      headingView.focus = false;
+      map.jumpTo({center:[point.lng,point.lat],zoom:Math.max(17.5,map.getZoom()),padding:padding()});
+    }
+  }
+  function setHeading(point,angle,source,focus,padding,makeMarker) {
+    headingView = {point,angle,source,focus:Boolean(point && (focus || headingView?.focus)),padding,makeMarker};
+    drawHeading();
+  }
   function keepMarkerVisible(point, padding) {
     if (!ready || stopped || map.isMoving()) return;
     const center = [point.lng, point.lat];
@@ -424,16 +504,28 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
     applyPalette();
     if (latest) update(latest);
     drawNavigation();
+    drawHeading();
     const reveal = () => {
+      if (!latest || stopped) return;
       map.off('render', firstVisibleFrame);
       map.off('idle', reveal);
       showSurface();
+      requestAnimationFrame(() => {
+        if (stopped) return;
+        detailsEnabled = true;
+        drawRails();
+        warmPhotos();
+      });
     };
     const firstVisibleFrame = () => {
-      if (map.queryRenderedFeatures({layers:['guest-path-open','locations','meadows','roads']}).length) reveal();
+      if (latest && map.queryRenderedFeatures({layers:['guest-path-open','locations','meadows','roads']}).length) reveal();
     };
     map.on('render', firstVisibleFrame);
-    map.once('idle', reveal);
+    map.on('idle', reveal);
+  });
+  map.on('moveend', () => {
+    drawRails();
+    warmPhotos();
   });
   map.on('click', event => {
     if (!ready) return;
@@ -442,5 +534,5 @@ window.createParkLandscape = function (surface, select, fallback, terrainUrl, sh
       {layers:['locations','survey-buildings','habitats']}).find(feature=>feature.properties.id);
     if (hit) select(hit.properties.id);
   });
-  return {update,updateOutlines,setNavigation,keepMarkerVisible};
+  return {update,updateOutlines,setNavigation,setHeading,keepMarkerVisible,destroy};
 };

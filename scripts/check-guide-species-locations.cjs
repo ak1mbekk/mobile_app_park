@@ -267,16 +267,16 @@ async function landscapeScenario(browser) {
   try {
     const camel = 'dvugorbyij-verblyud';
     state.observed = {[camel]:[{zone:1,id:'35'}]};
-    await page.goto(origin + '/demo/map.html#map/1/35');
+    await page.goto(origin + '/demo/map.html?view=3d#map/1/35');
     await page.waitForFunction(() => window.testMap?.getStyle()?.sources.points.data.features
       .some(feature => feature.properties.id === '35' && feature.properties.observation === 'confirmed'));
     await page.getByRole('link',{name:/Двугорбый верблюд на карте/}).click();
-    await page.waitForURL('**/map.html#map/1/35/animal/' + camel);
+    await page.waitForURL('**/map.html?view=3d#map/1/35/animal/' + camel);
     await page.getByRole('heading',{name:'Двугорбый верблюд'}).waitFor();
     state.observed = {};
     state.locations = {[camel]:[point('7')]};
     await refresh(page);
-    await page.waitForURL('**/map.html#map/2/7/animal/' + camel);
+    await page.waitForURL('**/map.html?view=3d#map/2/7/animal/' + camel);
     await page.locator('.map-place-heading p').filter({hasText:'подтверждённое место'}).waitFor();
     const old = await page.evaluate(() => parkGuide.places.find(place=>place.zone===1 && place.id==='35'));
     assert.equal(old.name,'Вольер № 35');

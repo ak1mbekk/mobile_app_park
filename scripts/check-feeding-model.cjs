@@ -38,6 +38,27 @@ test('calendar clamps past dates and handles leap years and month boundaries', a
   assert.equal(shiftMonth('9999-12-01',1,'2028-02-26'),'9999-12-31');
 });
 
+test('home feeding card follows the park clock, cancellations and future programmes', async () => {
+  const {nextScheduledFeeding} = await model;
+  const first = {id:'capybara',start:'15:50',end:'16:00'};
+  const second = {id:'raccoon',start:'15:50',end:'16:00'};
+  const cancelled = {id:'cancelled',start:'15:00',status:'cancelled'};
+  const programme = {
+    daily:[cancelled,first,second],
+    byDate:{'2026-12-08':[], '2026-12-09':[cancelled]},
+  };
+  assert.deepEqual(nextScheduledFeeding(programme,new Date('2026-12-07T12:40:00Z')),{
+    day:'2026-12-07',events:[first,second],active:false,
+  });
+  assert.deepEqual(nextScheduledFeeding(programme,new Date('2026-12-07T12:55:00Z')),{
+    day:'2026-12-07',events:[first,second],active:true,
+  });
+  assert.equal(nextScheduledFeeding(programme,new Date('2026-12-07T14:00:00Z')).day,'2026-12-10');
+  assert.equal(nextScheduledFeeding({daily:[],byDate:{'2026-12-12':[first]}},new Date('2026-12-07T14:00:00Z')).day,
+    '2026-12-12');
+  assert.equal(nextScheduledFeeding({daily:[cancelled],byDate:{}},new Date('2026-12-07T12:00:00Z')),null);
+});
+
 test('feeding photos support older cached arrays and reminders use park time', async () => {
   const {feedingSpecies, calendarReminder} = await model;
   assert.equal(feedingSpecies({species:'karakal'}),'karakal');

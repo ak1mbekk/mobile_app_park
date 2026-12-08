@@ -3,6 +3,8 @@
   const status = document.getElementById('profile-offline-status');
   const card = title?.closest('.profile-offline');
   const progress = card?.querySelector('.profile-offline-progress');
+  const progressPercent = progress?.querySelector('[data-offline-percent]');
+  const minimumProgressTime = 5000;
   const downloadLimit = 12000;
   const retryDelay = 20000;
   const {cacheName, previousCacheName} = window.parkGuideAudio;
@@ -15,6 +17,7 @@
 
   let currentRequest;
   let currentJob;
+  let downloadStartedAt;
   let retry;
   let saved = false;
   let updateJob;
@@ -22,15 +25,19 @@
 
   function report(state, text) {
     if (!card) return;
-    const available = state === 'saved' || state === 'updating';
+    const available = state === 'bundled' || state === 'saved' || state === 'updating';
     const percent = available ? 100 : Math.round(100 * (cachedTracks.size + Number(mapReady)) / (trackCount + 1));
-    title.textContent = available ? 'Путеводитель скачан' :
+    title.textContent = available ? (packaged ? 'Доступно офлайн' : 'Путеводитель скачан') :
       state === 'unavailable' ? 'Сохранение недоступно' : 'Путеводитель офлайн';
     card.dataset.state = state;
     status.dataset.state = state;
     if (status.textContent !== text) status.textContent = text;
+    progress.setAttribute('aria-label', state === 'offline' ? 'Ожидание интернета' :
+      state === 'retrying' ? 'Ожидание повторной загрузки' :
+      state === 'finishing' ? 'Путеводитель скачан' : 'Скачивание путеводителя');
     progress.setAttribute('aria-valuenow', String(percent));
-    progress.style.setProperty('--offline-offset', String(100 - percent));
+    progress.style.setProperty('--offline-progress', `${percent}%`);
+    progressPercent.textContent = `${percent}%`;
   }
 
   function reportProgress() {
@@ -41,7 +48,8 @@
 
   function markSaved() {
     saved = true;
-    report('saved', 'Карта и аудиогид сохранены.');
+    if (packaged) report('bundled', 'Карта и аудиогид установлены вместе с приложением.');
+    else report('saved', 'Карта и аудиогид сохранены.');
   }
 
   function stopRequest() {
@@ -159,9 +167,17 @@
     if (mapReady && cachedTracks.size === trackCount) return markSaved();
     reportProgress();
     if (!navigator.onLine) return;
+    downloadStartedAt ??= performance.now();
     const results = await Promise.allSettled([saveRecordings(urls), mapReady || waitForShell(registration)]);
     const failed = results.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
+    // Keep the indicator visible briefly without delaying access to the saved files.
+    saved = true;
+    const remaining = minimumProgressTime - (performance.now() - downloadStartedAt);
+    if (card && remaining > 0) {
+      report('finishing', 'Карта и аудиогид сохранены.');
+      await new Promise(resolve => setTimeout(resolve, remaining));
+    }
     markSaved();
   }
 
@@ -187,11 +203,11 @@
   }
 
   function start() {
+    if (currentJob || document.hidden) return;
     if (saved || !canSave) {
       updateRecordings();
       return;
     }
-    if (currentJob || document.hidden) return;
     clearTimeout(retry);
     currentJob = saveForWalk().catch(error => {
       if (error.name === 'SecurityError') {

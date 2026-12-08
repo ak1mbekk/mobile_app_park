@@ -72,8 +72,8 @@ try {
       const path = entry.path.replace(/^\.\//, '');
       const privateEntry = path === 'private' || path.startsWith('private/');
       // Set Unix permissions explicitly when the archive is made on Windows.
-      if (entry.type === 'Directory') entry.stat.mode = privateEntry ? 0o700 : 0o755;
-      else entry.stat.mode = privateEntry ? 0o600 : 0o644;
+      if (entry.type === 'Directory') entry.mode = privateEntry ? 0o700 : 0o755;
+      else entry.mode = privateEntry ? 0o600 : 0o644;
     },
   }, ['.']);
   copyFileSync(tempArchive, archive, constants.COPYFILE_EXCL);

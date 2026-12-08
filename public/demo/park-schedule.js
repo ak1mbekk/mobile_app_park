@@ -1,4 +1,4 @@
-import {eventsForDay, feedingView, isCalendarDay, nextFeeding, todayInPark} from './feeding-model.js';
+import {eventsForDay, feedingView, isCalendarDay, nextFeeding, nextScheduledFeeding, todayInPark} from './feeding-model.js';
 
 const programmeKey = 'visitor-feeding-programme-v1';
 const visitKey = 'park-visit-date';
@@ -98,6 +98,7 @@ export const parkSchedule = {
   view(day, eventId, now) { return feedingView(programme,day,eventId,now); },
   forDay(day) { return eventsForDay(programme,day); },
   nextFor(day) { return nextFeeding(eventsForDay(programme,day),day,new Date()); },
+  upcoming(now) { return nextScheduledFeeding(programme,now); },
   subscribe(listener) { observers.addEventListener('change',listener); },
   get state() { return state; },
   get edition() { return programme?.verifiedOn; },

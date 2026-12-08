@@ -58,6 +58,15 @@ async function checkContentUpdates(browser, base, directory) {
   const transportUrl = base + '/api/v1/transport';
   const audioUrl = base + '/api/v1/audio';
   const asset = file => join(demo,'assets','audio',file + '.mp3');
+  for (const page of ['index.html','map.html']) {
+    const response = await fetch(base + '/demo/' + page);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-security-policy'), /script-src 'self';/);
+    assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  }
+  assert.equal((await fetch(base + '/demo/family.js')).status, 404);
   publish('transport');
   publish('audio','caracal',asset('caracal'));
   const oldAudio = (await (await fetch(audioUrl)).json()).tracks[0];
@@ -68,6 +77,12 @@ async function checkContentUpdates(browser, base, directory) {
     assert.equal(response.headers.get('access-control-allow-origin'),origin.Origin);
   }
   assert.equal((await fetch(audioUrl+'/private.mp3')).status,404);
+  const recordingUrl = audioUrl + '/' + oldAudio.sha256 + '.mp3';
+  const partial = await fetch(recordingUrl, {headers:{Range:'bytes=0-63'}});
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get('content-range'), `bytes 0-63/${oldAudio.bytes}`);
+  assert.equal((await partial.arrayBuffer()).byteLength, 64);
+  assert.match(partial.headers.get('cache-control'), /immutable/);
 
   const context = await browser.newContext({viewport:{width:390,height:844}});
   try {
@@ -229,7 +244,10 @@ async function checkNavigationRefresh(browser, base, publication) {
     await finishAction.waitFor();
     assert.equal(await distance(),movedDistance);
     await refresh('Вольер у схематичной дорожки', data => { data.visitorPaths.paths[1].status = 'mapped'; });
-    await page.getByText('К месту назначения нет подтверждённой гостевой дорожки.',{exact:true}).waitFor();
+    await page.getByRole('status').filter({
+      hasText:'Маршрут остановлен. К месту назначения нет подтверждённой гостевой дорожки.',
+    }).waitFor();
+    assert(!await page.locator('.map-walk-note').isVisible());
     assert.equal(await routeLine.count(),0);
     await refresh('Вольер у подтверждённой дорожки', data => { data.visitorPaths.paths[1].status = 'open'; });
     await finishAction.waitFor();
@@ -440,9 +458,7 @@ async function checkNavigationRefresh(browser, base, publication) {
     await page.goto(base + '/demo/map.html?edit=1#map/1/40.2');
     await page.locator('.place-info').getByRole('heading',{name:'Вольер из выгрузки',exact:true}).waitFor();
     assert.equal(await page.getByText(/Переместить метку|Изменить границу/).count(),0);
-    await page.goto(base + '/demo/align.html#boundary=1%2F40.2');
-    await page.waitForURL('**/map.html#map/1/40.2');
-    await page.locator('.place-info').getByRole('heading',{name:'Вольер из выгрузки',exact:true}).waitFor();
+    assert.equal((await fetch(base + '/demo/align.html')).status, 404);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 
     const feeding = await context.newPage();
@@ -501,19 +517,17 @@ async function checkNavigationRefresh(browser, base, publication) {
       sentPartialBody = true;
     });
     const hangingPort = await listen(hangingBody);
+    const publicationRoute = '**/guide-publication.json';
+    await feeding.route(publicationRoute, route => route.continue({url:`http://127.0.0.1:${hangingPort}/hanging`}));
     try {
       const start = Date.now();
-      const read = feeding.evaluate(async url => {
-        const fetchPage = window.fetch;
-        window.fetch = (input, options) => fetchPage(String(input).endsWith('/guide-publication.json') ? url : input, options);
-        try { return Boolean(await window.parkGuideData.refresh()); }
-        finally { window.fetch = fetchPage; }
-      }, 'http://127.0.0.1:' + hangingPort + '/hanging');
+      const read = feeding.evaluate(async () => Boolean(await window.parkGuideData.refresh()));
       const timeout = AbortSignal.timeout(9000);
       const aborted = once(timeout,'abort').then(() => { throw Error('Publication request did not time out during the response body'); });
       assert.equal(await Promise.race([read, aborted]),true);
       assert(sentPartialBody && Date.now() - start >= 3000, 'The browser must reach the server and wait for the body deadline');
     } finally {
+      await feeding.unroute(publicationRoute);
       hangingBody.closeAllConnections();
       await new Promise(resolve => hangingBody.close(resolve));
     }

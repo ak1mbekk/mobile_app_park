@@ -1,10 +1,10 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide131';
+const cacheName = 'animal-park-map:zoo-guide149';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
-  'audio-stops.js','audio-guide.js','guide-theme.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js',
+  'audio-stops.js','audio-guide.js','guide-theme.js','guide-entry.js','guide-screen.js','map-tab-start.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js',
   'assets/species/alpaka.webp','assets/species/oslyi.webp','assets/species/burskaya-koza.webp',
   'assets/species/bactrian-camel.jpg','assets/species/lamancha-goat.jpg',
   'assets/species/evropeyskaya-lan.webp','assets/species/vatusi.webp','assets/lemur.webp','assets/tamarin.webp',
@@ -14,13 +14,16 @@ const shell = [
   'assets/species/nosuxa.webp','assets/species/surikatyi.webp',
   'assets/capybara.webp','assets/raccoon.webp','assets/bison.webp','assets/park-wordmark.webp','assets/park-search-raccoon.webp',
   'assets/park-map-card.webp','assets/park-visit-tickets.webp','assets/park-dock-raccoon.webp',
-  'assets/park-raccoon-santa-hat.webp',
+  'assets/park-search-raccoon-winter.webp','assets/park-dock-raccoon-winter.webp',
   'index.html','guide.webmanifest','visitor.css','map-app.css','map-layout.css','map-app-shell.js','places.js','map-projection.js',
   'park-map.js','map-data.js','guide-landscape.js','guide-offline.js','vendor/leaflet/leaflet.css',
   'vendor/leaflet/leaflet.js','vendor/maplibre/maplibre-gl.css','vendor/maplibre/maplibre-gl.js',
   'vendor/ibm-plex-sans/IBMPlexSans.ttf','assets/park-landscape.geojson',
   'assets/park-favicon.png','assets/park-touch-icon.png','map-alignment.json','map-boundaries.json',
-  'map-boundary-geometry.js','map-guest-paths.json','map-guest-geometry.js','park-transfer.js','map-transfer-panel.js'
+  'map-boundary-geometry.js','map-guest-paths.json','map-guest-geometry.js','map-walk-guidance.js','map-walk-voice.js','map-heading.js','park-transfer.js','map-transfer-panel.js',
+  'assets/navigation/left-ahead.mp3','assets/navigation/right-ahead.mp3','assets/navigation/left.mp3',
+  'assets/navigation/right.mp3','assets/navigation/straight.mp3','assets/navigation/arrive.mp3',
+  'assets/navigation/distances.json','assets/navigation/distances.mp3'
 ];
 
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -163,9 +166,10 @@ async function requestOnline(request, validate, timeout) {
   }
 }
 
-async function serveAudio(request) {
+async function serveAudio(request, cuePath) {
   const {cacheName: audioCacheName, previousCacheName} = parkGuideAudio;
-  const saved = await caches.match(request, {cacheName:audioCacheName}).catch(() => undefined)
+  const saved = cuePath ? await savedCopy(request,cuePath)
+    : await caches.match(request, {cacheName:audioCacheName}).catch(() => undefined)
     ?? await caches.match(request, {cacheName:previousCacheName, ignoreSearch:true}).catch(() => undefined);
   if (!saved) return fetch(request);
   const range = request.headers.get('Range');
@@ -178,6 +182,10 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return;
   const path = url.pathname.slice(base.pathname.length);
+  if (path.startsWith('assets/navigation/') && path.endsWith('.mp3') && shell.includes(path)) {
+    event.respondWith(serveAudio(request,path));
+    return;
+  }
   if (/^assets\/audio\/[a-z0-9-]+\.mp3$/.test(path)) {
     event.respondWith(serveAudio(request));
     return;

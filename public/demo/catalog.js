@@ -13,6 +13,7 @@
     habitat:document.getElementById('capybara-habitat').textContent.trim(),
   };
   const groupOrder = ['Млекопитающие','Птицы','Другие'];
+  const groupLabels = {'Все':'Все виды','Другие':'Другие виды'};
   const featuredSlugs = ['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
   const groupOfCategory = new Map([
     ...['Млекопитающие','Парнокопытные','Парнокопытное','Приматы','Грызуны','Хищные'].map(name=>[name,'Млекопитающие']),
@@ -68,7 +69,7 @@
     if(bySlug.size && !groups.includes(selectedGroup)) selectedGroup='Все';
     classes.replaceChildren(...['Все',...groups].map(group=>{
       const control=document.createElement('button');
-      control.type='button';control.textContent=group;
+      control.type='button';control.textContent=groupLabels[group] || group;
       control.dataset.group=group;control.setAttribute('aria-controls',grid.id);
       return control;
     }));

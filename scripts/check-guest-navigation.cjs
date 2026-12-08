@@ -39,6 +39,20 @@ async function graphChecks() {
   assert.equal(guestDirections(edges,[2,1],finish,1).metres,25);
   assert.equal(guestDirections(edges,[140,140],finish,1).status,'outside-network');
   assert.equal(guestDirections(edges,[45,1],finish,1).status,'disconnected');
+  const {walkingGuidance,voiceCue} = await import('../public/demo/map-walk-guidance.js');
+  const right = walkingGuidance([[0,40],[0,20],[30,20]],1,50,false);
+  assert.equal(right.minutes,1);
+  assert.deepEqual(right.turns,[{id:'0,20:right',direction:'right',metres:20}]);
+  assert.equal(voiceCue(right.cue).file,'right-ahead');
+  assert.deepEqual(voiceCue({...right.cue,metres:79}),{
+    key:'0,20:right:distance',distance:79,file:'right-ahead',
+  });
+  const left = walkingGuidance([[0,40],[0,32],[-80,32]],1,88,false);
+  assert.equal(left.minutes,2);
+  assert.equal(voiceCue(left.cue).file,'left');
+  const straight = walkingGuidance([[0,0],[1,1],[0,60]],1,60,false);
+  assert.deepEqual(voiceCue(straight.cue),{key:'straight',distance:60});
+  assert.equal(voiceCue(walkingGuidance([[0,0]],1,0,true).cue).file,'arrive');
   const {parkTransfer} = await import('../public/demo/park-transfer.js');
   const outbound = parkTransfer('car',1);
   const inbound = parkTransfer('car',2);
@@ -60,6 +74,62 @@ async function coordinates(page, pixel) {
   return {latitude:lat,longitude:lng,accuracy:6};
 }
 
+async function checkZoneFraming(browser, flat) {
+  const context = await browser.newContext({viewport:{width:390,height:760},hasTouch:true,serviceWorkers:'block'});
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    if (flat) {
+      await page.route('**/guide-landscape.js', route => route.fulfill({contentType:'application/javascript',body:''}));
+    }
+    const cameraScript = flat ? 'park-map.js' : 'guide-landscape.js';
+    const marker = flat ? "map.createPane('visitor-paths')" : 'map.addControl(new gl.AttributionControl';
+    await page.route('**/' + cameraScript, async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(marker, 'window.navigationTestMap = map; ' + marker);
+      return route.fulfill({response,body});
+    });
+    const center = () => page.evaluate(() => {
+      const {lat,lng} = window.navigationTestMap.getCenter();
+      return {lat,lng};
+    });
+    await page.goto(url + (flat ? '?view=2d' : '') + '#map/1');
+    const renderer = flat ? 'leaflet-container' : 'maplibregl-map';
+    await page.locator('.park-surface.' + renderer + ':not([aria-busy])').waitFor();
+    await page.waitForFunction(() => window.navigationTestMap && !document.querySelector('.park-surface[aria-busy="true"]'));
+    const zoom = () => page.evaluate(() => window.navigationTestMap.getZoom());
+    const overviewZoom = await zoom();
+    const forest = page.getByRole('button',{name:'Лясныя таямніцы',exact:true});
+    const north = page.getByRole('button',{name:'Казачны мір',exact:true});
+    await north.tap();
+    await page.waitForFunction(() => !(window.navigationTestMap.isMoving?.() ?? false));
+    assert(overviewZoom <= 17 && await zoom() <= 17);
+    const zoneOne = await center();
+    await forest.tap();
+    await page.waitForFunction(({lat,lng}) => {
+      const map = window.navigationTestMap;
+      const point = map.getCenter();
+      return !(map.isMoving?.() ?? false) && Math.hypot(point.lat-lat,point.lng-lng)>0.002;
+    },zoneOne);
+    assert(await zoom() <= 17);
+    const zoneTwo = await center();
+    await page.evaluate(() => window.navigationTestMap.panBy([100,75],{animate:false,duration:0}));
+    const moved = await center();
+    assert(Math.hypot(zoneTwo.lat-moved.lat,zoneTwo.lng-moved.lng)>0.0001);
+    await forest.tap();
+    const near = ({lat,lng}) => {
+      const map = window.navigationTestMap;
+      const point = map.getCenter();
+      return !(map.isMoving?.() ?? false) && Math.hypot(point.lat-lat,point.lng-lng)<0.00005;
+    };
+    await page.waitForFunction(near,zoneTwo);
+    await north.tap();
+    await page.waitForFunction(near,zoneOne);
+    assert.equal(await north.getAttribute('aria-pressed'),'true');
+    console.log('Initial map, zone overview and recenter after pan', flat ? '2D fallback' : '3D');
+  } finally { await context.close(); }
+}
+
 async function run(browser, {flat, zone, id, pixels, width}) {
   const context = await browser.newContext({viewport:{width,height:678},hasTouch:true,
     permissions:['geolocation'],serviceWorkers:'block'});
@@ -69,6 +139,15 @@ async function run(browser, {flat, zone, id, pixels, width}) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     if (zone === 2) await confirmForestForTest(page);
+    const checkVoice = !flat && zone === 1 && id === '36';
+    if (checkVoice) await page.addInitScript(() => {
+      window.walkTestAudio = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+        window.walkTestAudio.push({state:this.context.state,offset,duration});
+        return start.call(this,when,offset,duration);
+      };
+    });
     await page.addInitScript(() => {
       const watchPosition = navigator.geolocation.watchPosition.bind(navigator.geolocation);
       navigator.geolocation.watchPosition = (success,fail,options) => {
@@ -83,13 +162,21 @@ async function run(browser, {flat, zone, id, pixels, width}) {
         'window.navigationTestMap = map; map.addControl(new gl.AttributionControl');
       return route.fulfill({response,body});
     });
-    await page.goto(url+'#map/'+zone+'/'+id);
+    await page.goto(url+(flat ? '' : '?view=3d')+'#map/'+zone+'/'+id);
+    if (!flat) await page.locator('.park-surface.maplibregl-map:not([aria-busy])').waitFor();
     const action = page.getByRole('button',{name:'Проложить маршрут'});
     await action.waitFor();
     await context.setGeolocation(await coordinates(page,pixels[0]));
     await action.click();
     await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
     await page.waitForFunction(() => document.querySelector('.map-walk-status')?.textContent.startsWith('Пешком'));
+    if (checkVoice) {
+      await page.getByRole('button',{name:'Голос',pressed:true}).waitFor();
+      await page.waitForFunction(() => window.walkTestAudio.length > 0);
+      const firstClip = await page.evaluate(() => window.walkTestAudio[0]);
+      assert.equal(firstClip.state,'running');
+      assert(firstClip.duration > 1);
+    }
     if (flat) {
       await page.locator('.leaflet-visitor-navigation-pane path[stroke="#215fce"]').waitFor();
       await page.locator('.leaflet-visitor-navigation-pane path[fill="#2871e2"]').waitFor();
@@ -251,11 +338,12 @@ async function checkParkTransfer(browser, offline) {
     await page.waitForFunction(() => [...document.querySelectorAll('.map-route-marker')].map(pin => pin.dataset.marker).join('/') === 'start/finish');
     const finishParking = page.locator('.map-route-marker[data-marker="finish"]');
     assert.equal(await finishParking.locator('use').getAttribute('href'),'#route-parking');
-    for (const control of [finishParking,page.locator('.map-transfer-points [data-marker="finish"] a')]) {
-      await control.waitFor();
-      const {width,height} = await control.boundingBox();
-      assert(width >= 48 && height >= 48,'Parking control should have a 48 px touch target');
-    }
+    await page.waitForFunction(() => [
+      '.map-route-marker[data-marker="finish"]','.map-transfer-points [data-marker="finish"] a'
+    ].every(selector => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      return rect && rect.width >= 48 && rect.height >= 48;
+    }));
     await finishParking.click();
     await page.waitForURL('**/map.html#map/2/guest-parking');
     await page.getByRole('heading',{name:'Гостевая парковка «Лясныя таямніцы»'}).waitFor();
@@ -438,6 +526,8 @@ async function checkWalkToTransfer(browser, {zone, exit, from, arrival, target, 
   const browser = await chromium.launch({executablePath:process.env.BROWSER_EXE,
     args:['--no-proxy-server','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try {
+    await checkZoneFraming(browser,false);
+    await checkZoneFraming(browser,true);
     await checkMapSearch(browser);
     await run(browser,{flat:false,zone:1,id:'36',pixels:[[234,1389],[216,1384]],width:555});
     await run(browser,{flat:false,zone:1,id:'cafe-13',pixels:[[234,1389],[216,1384]],width:390});

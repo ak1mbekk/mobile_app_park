@@ -2,7 +2,6 @@
 
 import { ArrowRight } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import Link from "next/link";
 import "./menu-vertical.css";
 
 type MenuItem = { label: string; href: string };
@@ -13,8 +12,6 @@ interface MenuVerticalProps {
   skew?: number;
 }
 
-const MenuLink = motion.create(Link);
-
 export function MenuVertical({ menuItems, color = "#ff6900", skew = 0 }: MenuVerticalProps) {
   const reduce = useReducedMotion();
   const transition = { duration: reduce ? 0 : 0.25, ease: "easeOut" as const };
@@ -23,7 +20,7 @@ export function MenuVertical({ menuItems, color = "#ff6900", skew = 0 }: MenuVer
       {menuItems.map(({ label, href }) => {
         const local = href.startsWith("#");
         return (
-          <MenuLink key={href} href={href} prefetch={false} data-go={local ? href.slice(1) : undefined}
+          <motion.a key={href} href={href} data-go={local ? href.slice(1) : undefined}
             target={local ? undefined : "_blank"} rel={local ? undefined : "noopener noreferrer"}
             initial="rest" animate="rest" whileHover="active" whileFocus="active" whileTap="active"
             className="menu-vertical-link">
@@ -37,7 +34,7 @@ export function MenuVertical({ menuItems, color = "#ff6900", skew = 0 }: MenuVer
                 active: { x: 32, color, skewX: reduce ? 0 : skew } }}>
               {label}
             </motion.span>
-          </MenuLink>
+          </motion.a>
         );
       })}
     </nav>

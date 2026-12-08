@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
-import {join, relative, resolve, sep} from 'node:path';
+import {copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -50,12 +50,26 @@ const output = join(root, 'dist', 'visitor');
 mkdirSync(output, {recursive:true});
 const stage = mkdtempSync(join(output, target + '-'));
 const web = join(stage, 'web');
-const demo = join(root, 'public', 'demo');
-const skip = ['meeting3d', 'assets/pet-reactions', 'assets/fallback-wardrobe', 'align.html', 'guide-publication.json'];
-cpSync(demo, join(web, 'demo'), {recursive:true, filter(file) {
-  const path = relative(demo, file).split(sep).join('/');
-  return !skip.some(name => path === name || path.startsWith(name + '/'));
-}});
+const demo = realpathSync(join(root, 'public', 'demo'));
+const visitorFiles = readFileSync(join(root, 'server', 'src', 'visitor-files.txt'), 'utf8').trim().split(/\r?\n/);
+for (const file of visitorFiles) {
+  assert(/^[a-zA-Z0-9._/-]+$/.test(file) && file.split('/').every(part => part && !part.startsWith('.')),
+    'Invalid visitor file name: ' + file);
+  const source = join(demo, file);
+  assert.equal(realpathSync(source), source, 'Visitor file must live directly in the public directory tree: ' + file);
+  const destination = join(web, 'demo', file);
+  mkdirSync(dirname(destination), {recursive:true});
+  copyFileSync(source, destination);
+}
+const policy = readFileSync(join(root, 'server', 'src', 'visitor-csp.txt'), 'utf8').trim();
+const nativePolicy = config.origin ? policy.replace("connect-src 'self'", "connect-src 'self' " + config.origin) : policy;
+for (const page of ['index.html', 'map.html']) {
+  const path = join(web, 'demo', page);
+  const html = readFileSync(path, 'utf8');
+  const charset = '<meta charset="utf-8">';
+  assert(html.includes(charset), 'Missing charset in ' + page);
+  writeFileSync(path, html.replace(charset, `${charset}\n<meta http-equiv="Content-Security-Policy" content="${nativePolicy}">`));
+}
 writeFileSync(join(web, 'demo', 'guide-config.js'), `window.parkGuideConfig = Object.freeze(${JSON.stringify(config)});\n`);
 writeFileSync(join(web, 'index.html'), `<!doctype html>
 <html lang="ru">
@@ -92,7 +106,9 @@ function prepareNative() {
   writeFileSync(join(stage, 'package.json'), JSON.stringify({name:'park-visitor', version:'3.0.0', private:true, dependencies}));
   writeFileSync(join(stage, 'capacitor.config.json'), JSON.stringify({
     appId:'by.animalpark.mapmodule', appName:'Парк животных', webDir:'web',
-    server:{hostname:'localhost', androidScheme:'https', iosScheme:'capacitor'},
+    server:{hostname:'localhost', androidScheme:'https', iosScheme:'capacitor', cleartext:false},
+    android:{...(release ? {webContentsDebuggingEnabled:false} : {}), allowMixedContent:false},
+    ios:{webContentsDebuggingEnabled:false},
   }));
   const cli = join(root, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor');
   run(process.execPath, [cli, target === 'android' ? 'sync' : 'copy', target]);

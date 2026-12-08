@@ -1,7 +1,8 @@
 use axum::{
     body::Body,
-    extract::{Query, State},
+    extract::{Query, Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
+    middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
     routing::get,
     Router,
@@ -12,9 +13,11 @@ use std::{
     env, io,
     net::SocketAddr,
     path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
 };
-use tokio::net::TcpListener;
-use tower_http::{cors::CorsLayer, services::ServeDir};
+use tokio::{net::TcpListener, sync::Semaphore};
+use tower_http::{cors::CorsLayer, services::ServeFile};
 
 mod content;
 mod data;
@@ -32,69 +35,8 @@ const RESOURCES: [(&str, &str); 5] = [
     ("map-boundaries.json", "enclosures"),
     ("map-guest-paths.json", "visitorPaths"),
 ];
-const RELEASE_FILES: &[&str] = &[
-    "index.html",
-    "map.html",
-    "guide.webmanifest",
-    "guide-worker.js",
-    "guide-config.js",
-    "guide-data.js",
-    "guide-audio-updates.js",
-    "guide-transport.js",
-    "guide-offline.js",
-    "home-gallery.js",
-    "audio-guide.js",
-    "audio-stops.js",
-    "base.css",
-    "catalog-editorial.css",
-    "catalog.js",
-    "species-facts.json",
-    "map-resident-species.json",
-    "feedings.js",
-    "feeding-model.js",
-    "feedings.css",
-    "guide-shell.css",
-    "map-app.css",
-    "map-layout.css",
-    "map-app-shell.js",
-    "map-boundary-geometry.js",
-    "map-guest-geometry.js",
-    "park-transfer.js",
-    "map-transfer-panel.js",
-    "map-projection.js",
-    "park-home.css",
-    "park-home.js",
-    "guide-history.js",
-    "guide-tab-motion.js",
-    "park-map.js",
-    "map-data.js",
-    "guide-landscape.js",
-    "park-schedule.js",
-    "places.js",
-    "visitor.css",
-    "guide-theme.js",
-    "guide-ui.css",
-    "vendor/leaflet/leaflet.css",
-    "vendor/leaflet/leaflet.js",
-    "vendor/maplibre/maplibre-gl.css",
-    "vendor/maplibre/maplibre-gl.js",
-    "vendor/park-menu/menu.css",
-    "assets/park-landscape.geojson",
-    "assets/park-survey.webp",
-    "assets/park-search-raccoon.webp",
-    "assets/park-dock-raccoon.webp",
-    "assets/park-raccoon-santa-hat.webp",
-    "assets/park-map-card.webp",
-    "assets/park-visit-tickets.webp",
-    "assets/audio/alpaca.mp3",
-    "assets/audio/llama.mp3",
-    "assets/audio/capybara.mp3",
-    "assets/audio/camel-donkey.mp3",
-    "assets/audio/lamancha-boer.mp3",
-    "assets/audio/caracal.mp3",
-    "assets/audio/watusi.mp3",
-    "assets/audio/raccoon.mp3",
-];
+const VISITOR_FILES: &str = include_str!("visitor-files.txt");
+const VISITOR_CSP: &str = include_str!("visitor-csp.txt");
 
 #[derive(Clone)]
 struct Guide {
@@ -199,8 +141,14 @@ fn unavailable(error: impl std::fmt::Display) -> Response {
 }
 
 async fn check_release(directory: &Path) -> io::Result<()> {
-    for file in RELEASE_FILES {
-        let metadata = tokio::fs::metadata(directory.join(file)).await
+    for file in VISITOR_FILES.lines() {
+        let path = directory.join(file);
+        let resolved = tokio::fs::canonicalize(&path).await
+            .map_err(|error| io::Error::new(error.kind(), format!("{file}: {error}")))?;
+        if !resolved.starts_with(directory) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("Visitor file is outside the public directory: {file}")));
+        }
+        let metadata = tokio::fs::metadata(resolved).await
             .map_err(|error| io::Error::new(error.kind(), format!("{file}: {error}")))?;
         if !metadata.is_file() || metadata.len() == 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, format!("Missing release content: {file}")));
@@ -211,8 +159,12 @@ async fn check_release(directory: &Path) -> io::Result<()> {
 }
 
 async fn health(State(guide): State<Guide>) -> Response {
-    if let Err(error) = check_release(&guide.demo_dir).await {
-        return unavailable(error);
+    // The full release is validated once at startup. Health stays cheap enough for frequent monitoring.
+    for file in ["index.html", "map.html"] {
+        match tokio::fs::metadata(guide.demo_dir.join(file)).await {
+            Ok(metadata) if metadata.is_file() && metadata.len() > 0 => {},
+            _ => return unavailable(format!("Missing visitor page: {file}")),
+        }
     }
     let Some(source) = &guide.publication else {
         if let Some(catalogue) = &guide.php_catalogue {
@@ -370,6 +322,27 @@ async fn species_locations(State(guide): State<Guide>, request: HeaderMap) -> Re
     response
 }
 
+async fn protect_request(State(slots): State<Arc<Semaphore>>, request: Request, next: Next) -> Response {
+    let mut response = match slots.try_acquire() {
+        Ok(_slot) => match tokio::time::timeout(Duration::from_secs(10), next.run(request)).await {
+            Ok(response) => response,
+            Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),
+        },
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
+    if headers.get(header::CONTENT_TYPE).and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html")) {
+        let policy = format!("{}; frame-ancestors 'none'", VISITOR_CSP.trim());
+        headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("valid visitor CSP"));
+        headers.insert(header::HeaderName::from_static("permissions-policy"), HeaderValue::from_static(
+            "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), camera=(), microphone=()"));
+    }
+    response
+}
+
 fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
     let php_enabled = guide.php_catalogue.is_some();
     let snapshot_cors = CorsLayer::new()
@@ -388,6 +361,7 @@ fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
             let target = uri.query().map_or_else(|| "/demo/".to_owned(), |query| format!("/demo/?{query}"));
             Redirect::permanent(&target)
         }))
+        .route_service("/demo/", ServeFile::new(guide.demo_dir.join("index.html")))
         .route("/api/health", get(health))
         .route("/api/v1/guide", manifest_route)
         .merge(Router::new()
@@ -416,8 +390,14 @@ fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
         routes = routes.route(&format!("/demo/{file}"), route);
     }
 
+    for file in VISITOR_FILES.lines() {
+        if !RESOURCES.iter().any(|(resource, _)| *resource == file) {
+            routes = routes.route_service(&format!("/demo/{file}"), ServeFile::new(guide.demo_dir.join(file)));
+        }
+    }
+
     routes
-        .nest_service("/demo/", ServeDir::new(&guide.demo_dir))
+        .layer(middleware::from_fn_with_state(Arc::new(Semaphore::new(64)), protect_request))
         .with_state(guide)
 }
 

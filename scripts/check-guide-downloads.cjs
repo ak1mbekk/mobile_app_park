@@ -55,11 +55,20 @@ async function testResume(browser) {
     assert.equal(await page.locator('#save-profile-guide, #profile .profile-offline button').count(), 0);
     const progress = page.locator(progressSelector);
     assert(await progress.isVisible());
+    assert.equal(await progress.getAttribute('aria-label'), 'Скачивание путеводителя');
+    assert(await progress.locator('.offline-download-icon').isVisible());
+    assert(!await progress.locator('.offline-wait-icon').isVisible());
+    assert.equal(await progress.locator('[data-offline-percent]').innerText(), `${await progress.getAttribute('aria-valuenow')}%`);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
     await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 9'}).waitFor(waiting);
     const partial = Number(await progress.getAttribute('aria-valuenow'));
     assert(partial > 0 && partial < 100);
+    assert.equal(await progress.locator('[data-offline-percent]').innerText(), `${partial}%`);
+    assert.equal(await progress.evaluate(bar => bar.style.getPropertyValue('--offline-progress')), `${partial}%`);
+    assert.equal(await progress.getAttribute('aria-label'), 'Ожидание интернета');
+    assert(await progress.locator('.offline-wait-icon').isVisible());
+    assert(!await progress.locator('.offline-download-icon').isVisible());
     await page.reload();
     await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 9'}).waitFor(waiting);
     assert.equal(Number(await progress.getAttribute('aria-valuenow')), partial);
@@ -81,6 +90,8 @@ async function testResume(browser) {
     await page.locator('.z-dock a[href="#profile"]').click();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.equal(await heading.innerText(), 'Путеводитель скачан');
+    assert(!await progress.isVisible());
+    assert(await page.locator('.profile-offline-check').isVisible());
 
     await context.setOffline(true);
     await page.goto('about:blank');
