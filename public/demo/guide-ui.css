@@ -1,6 +1,6 @@
 /* Shared palette for the visitor guide and the map controls. */
 :root {
-  --guide-dock-height:60px;
+  --guide-dock-height:64px;
   --guide-dock-offset:0px;
   --guide-dock-rise:16px;
   --guide-dock-base-clearance:calc(var(--guide-dock-rendered-height, var(--guide-dock-height) + env(safe-area-inset-bottom)) + var(--guide-dock-offset));
@@ -294,6 +294,7 @@ html:not(.guide-player-open) .in-guide :is(#visit .visit-overview,#profile .prof
 .guide-player-open .dock-mascot { display:none; }
 .app-rail { z-index:920; }
 .slide-tabs {
+  --tabs-icon-size:26px;
   --tabs-surface:var(--z-paper);
   --tabs-selected-surface:var(--z-zone-one);
   --tabs-selected-ink:var(--z-ink);
@@ -363,7 +364,7 @@ html:not(.guide-player-open) .in-guide :is(#visit .visit-overview,#profile .prof
 .slide-tabs > [aria-current="page"]::before { content:""; position:absolute; inset:calc(-1 * var(--guide-dock-rise)) 0 0; }
 .slide-tabs-icon {
   display:grid; position:relative; place-items:center; flex:none;
-  width:var(--z-control-icon); height:var(--z-control-icon);
+  width:var(--tabs-icon-size); height:var(--tabs-icon-size);
 }
 .slide-tabs-icon svg { width:100%; height:100%; position:relative; pointer-events:none; }
 .slide-tabs > [aria-current="page"] .slide-tabs-icon { transform:translateY(-16px); }
@@ -377,8 +378,8 @@ html:not(.guide-player-open) .in-guide :is(#visit .visit-overview,#profile .prof
 .in-guide :focus-visible, .park-app :focus-visible { outline:3px solid var(--z-focus); outline-offset:2px; }
 .slide-tabs > :focus-visible { outline:2px solid currentColor; outline-offset:-4px; }
 @media (prefers-reduced-motion:no-preference) {
-  .slide-tabs-cursor { transition:transform 180ms var(--tabs-move); }
-  .slide-tabs-icon,.slide-tabs-icon svg { transition:transform 120ms var(--tabs-move); }
+  .slide-tabs-cursor { transition:transform 220ms var(--tabs-move); }
+  .slide-tabs-icon,.slide-tabs-icon svg { transition:transform 150ms var(--tabs-move); }
 }
 @media (prefers-reduced-motion:reduce) {
   .slide-tabs-cursor,.slide-tabs-icon,.slide-tabs-icon svg { transition-property:none; }

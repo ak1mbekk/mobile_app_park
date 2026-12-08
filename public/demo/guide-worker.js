@@ -1,6 +1,7 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide149';
+const cacheName = 'animal-park-map:zoo-guide151';
+const photoCacheName = 'animal-park-map:guide-photos-v1';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
 const shell = [
@@ -32,6 +33,7 @@ const isZone = zone => zone === 1 || zone === 2;
 const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const isTime = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 const isRevision = value => Number.isSafeInteger(value?.revision) && value.revision >= 0;
+const isAnimalPhoto = path => /^assets\/(?:species\/)?[a-z0-9_-]+\.(?:webp|jpe?g|png)$/i.test(path);
 const isPoint = (pair, width, height) => Array.isArray(pair) && pair.length === 2 &&
   pair.every(Number.isFinite) && pair[0] >= 0 && pair[0] <= width && pair[1] >= 0 && pair[1] <= height;
 const isLine = (line, minimum, maximum, width, height) => Array.isArray(line) &&
@@ -78,6 +80,28 @@ function imageResponse(response) {
   return response?.ok && response.headers.get('content-type')?.startsWith('image/') ? response : undefined;
 }
 
+async function keepDownloadedPhotos(previousCaches) {
+  if (!previousCaches.length) return;
+  const cache = await caches.open(cacheName);
+  const catalogue = await cache.match(new URL('catalogue.json',base));
+  if (!catalogue) return;
+  const photos = await caches.open(photoCacheName);
+  const old = await Promise.all(previousCaches.map(name => caches.open(name)));
+  const paths = new Set((await catalogue.json()).map(animal => animal.thumbnail).filter(isAnimalPhoto));
+  await Promise.all([...paths].map(async path => {
+    if (shell.includes(path)) return;
+    const url = new URL(path,base);
+    if (await photos.match(url)) return;
+    for (const previous of old) {
+      const copy = imageResponse(await previous.match(url,{ignoreSearch:true}));
+      if (copy) {
+        await photos.put(url,copy);
+        return;
+      }
+    }
+  }));
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
@@ -89,14 +113,6 @@ self.addEventListener('install', event => {
       const response = await validResponse(await fetch(url, {cache:'no-cache'}), validate);
       if (!response.ok) throw new Error('Invalid guide data: ' + path);
       await cache.put(url, response);
-    }));
-    const catalogue = await (await cache.match(new URL('catalogue.json', base))).json();
-    const photos = new Set(catalogue.map(animal => animal.thumbnail).filter(path =>
-      /^assets\/(?:species\/)?[a-z0-9_-]+\.webp$/i.test(path) && !shell.includes(path)));
-    await Promise.allSettled([...photos].map(async path => {
-      const url = new URL(path, base);
-      const photo = imageResponse(await fetch(url));
-      if (photo) await cache.put(url, photo);
     }));
     await self.skipWaiting();
   })());
@@ -123,15 +139,16 @@ self.addEventListener('activate', event => {
     }
     const obsolete = keys.filter(key => key.startsWith(guideCachePrefix) && key !== cacheName
       && !(keepPrevious && key === previousCacheName));
+    await keepDownloadedPhotos(obsolete).catch(() => {});
     await Promise.all(obsolete.map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
 
-async function refreshSavedCopy(request, response) {
+async function refreshSavedCopy(request, response, name = cacheName) {
   if (!response?.ok) return;
   const copy = response.clone();
-  const cache = await caches.open(cacheName);
+  const cache = await caches.open(name);
   await cache.put(request, copy);
 }
 
@@ -194,8 +211,10 @@ self.addEventListener('fetch', event => {
   const validate = Object.hasOwn(guideData, path) ? guideData[path] : undefined;
   // Links from the API manifest identify exact bytes, even after a data update.
   if (validate && url.searchParams.has('v')) return;
-  const isAnimalPhoto = /^assets\/(?:species\/)?[a-z0-9_-]+\.webp$/i.test(path);
-  if (!isPage && !shell.includes(path) && !isAnimalPhoto) return;
+  const animalPhoto = isAnimalPhoto(path);
+  // The download job checks and stores each response itself.
+  if (animalPhoto && request.cache === 'reload') return;
+  if (!isPage && !shell.includes(path) && !animalPhoto) return;
 
   const saved = savedCopy(request, path);
   if (validate && request.cache === 'force-cache') {
@@ -207,10 +226,11 @@ self.addEventListener('fetch', event => {
     event.respondWith(saved.then(async copy => copy ?? await requestOnline(request, undefined, 8000) ?? Response.error()));
     return;
   }
-  if (isAnimalPhoto) {
-    const cachedPhoto = saved.then(imageResponse);
+  if (animalPhoto) {
+    const cachedPhoto = caches.match(request, {cacheName:photoCacheName, ignoreSearch:true})
+      .catch(() => undefined).then(copy => imageResponse(copy) ?? saved.then(imageResponse));
     const network = cachedPhoto.then(copy => requestOnline(request, undefined, copy ? 1400 : 8000)).then(imageResponse);
-    event.waitUntil(network.then(response => refreshSavedCopy(request, response)).catch(() => {}));
+    event.waitUntil(network.then(response => refreshSavedCopy(request, response, photoCacheName)).catch(() => {}));
     event.respondWith(cachedPhoto.then(copy => copy ?? network).then(photo => photo ?? Response.error()));
     return;
   }

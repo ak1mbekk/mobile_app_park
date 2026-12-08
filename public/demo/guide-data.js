@@ -54,24 +54,29 @@
   function savedLocations() {
     if (!locationsCacheKey) return null;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(locationsCacheKey));
+      const saved = JSON.parse(localStorage.getItem(locationsCacheKey) ?? sessionStorage.getItem(locationsCacheKey));
       if (saved?.status === 'expired' || saved?.status === 'bundled') return {status:saved.status};
       const snapshot = checkedLocations(saved);
-      if (!snapshot || !Number.isSafeInteger(saved.expiresAt)) return null;
-      const remaining = saved.expiresAt - Date.now();
-      if (remaining <= 0 || remaining > locationsLifetime) return {status:'expired'};
+      if (!snapshot || !Number.isSafeInteger(saved.expiresAt) || saved.expiresAt <= locationsLifetime) return null;
       return {snapshot,status:'last-saved',expiresAt:saved.expiresAt};
     } catch { return null; }
   }
 
+  function persistLocations(snapshot, expiresAt = 0) {
+    try {
+      localStorage.setItem(locationsCacheKey, JSON.stringify(snapshot ? {...snapshot,expiresAt} : {status:'bundled'}));
+      sessionStorage.removeItem(locationsCacheKey);
+    } catch {}
+  }
+
   function scheduleLocationExpiry() {
     clearTimeout(expiryTimer);
-    if (locationsExpiry) expiryTimer = setTimeout(expireLocations,Math.max(1,locationsExpiry - Date.now()));
+    if (locationsStatus === 'confirmed') expiryTimer = setTimeout(expireLocations,Math.max(1,locationsExpiry - Date.now()));
   }
 
   function expireLocations() {
     const remaining = locationsExpiry - Date.now();
-    if (locationsExpiry && (remaining <= 0 || remaining > locationsLifetime)) commitLocations(null,'expired');
+    if (locationsStatus === 'confirmed' && (remaining <= 0 || remaining > locationsLifetime)) rememberLocationFallback();
   }
 
   function commitLocations(next, status, expiresAt = 0, notify = true) {
@@ -80,12 +85,6 @@
     locationsStatus = status;
     locationsExpiry = expiresAt;
     scheduleLocationExpiry();
-    try {
-      if (locationsCacheKey) {
-        if (next || status === 'expired') sessionStorage.setItem(locationsCacheKey, JSON.stringify({...next,status,expiresAt}));
-        else if (changed) sessionStorage.setItem(locationsCacheKey, JSON.stringify({status:'bundled'}));
-      }
-    } catch {}
     if (changed && notify) document.dispatchEvent(new Event('parkspecieslocationschanged'));
   }
 
@@ -122,10 +121,20 @@
       if (locationRequest !== controller || controller.signal.aborted || !phpLocations || current !== null) return;
       const checkedAt = Number(response.headers.get('x-park-guide-locations-checked-at')) * 1000;
       const expiresAt = Math.min(checkedAt,Date.now()) + locationsLifetime;
-      if (response.status === 404) commitLocations(null,'bundled');
-      else if (response.status === 503 || (next && checkedAt > 0 && expiresAt <= Date.now())) commitLocations(null,'expired');
-      else if (next && Number.isSafeInteger(checkedAt) && checkedAt > 0) commitLocations(next,'confirmed',expiresAt);
-      else rememberLocationFallback();
+      if (response.status === 404) {
+        persistLocations(null);
+        commitLocations(null,'bundled');
+      } else if (next && Number.isSafeInteger(checkedAt) && checkedAt > 0 && expiresAt > Date.now()) {
+        const saved = savedLocations();
+        if (saved?.snapshot && saved.expiresAt > expiresAt) {
+          commitLocations(saved.snapshot,'last-saved',saved.expiresAt);
+        } else {
+          persistLocations(next,expiresAt);
+          commitLocations(next,'confirmed',expiresAt);
+        }
+      } else {
+        rememberLocationFallback();
+      }
     } catch {
       // Retain the last checked places during a temporary request failure.
       if (locationRequest === controller && phpLocations && current === null) rememberLocationFallback();
@@ -136,7 +145,6 @@
   }
 
   function rememberLocationFallback() {
-    expireLocations();
     if (locationSnapshot) commitLocations(locationSnapshot,'last-saved',locationsExpiry);
   }
 
@@ -145,6 +153,7 @@
       phpLocations = false;
       locationRequest?.abort();
       locationRequest = null;
+      if (locationsCacheKey) persistLocations(null);
       commitLocations(null,'bundled',0,!next.data);
     } else if (next.mode === 'php') {
       phpLocations = true;
@@ -301,7 +310,12 @@
     expireLocations();
     if (!bundled && !document.hidden && navigator.onLine && current !== undefined) refresh();
   }
-  scheduleLocationExpiry();
+  // Carry over a snapshot saved in this tab by a previous version of the guide.
+  if (rememberedLocations?.snapshot) {
+    try {
+      if (localStorage.getItem(locationsCacheKey) === null) persistLocations(locationSnapshot,locationsExpiry);
+    } catch {}
+  }
   document.addEventListener('visibilitychange', refreshWhenVisible);
   document.addEventListener('DOMContentLoaded', refreshSpeciesLocations, {once:true});
   window.addEventListener('focus', refreshWhenVisible);

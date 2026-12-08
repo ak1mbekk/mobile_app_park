@@ -161,6 +161,47 @@ async function testTransferTimeout(browser) {
   } finally { await context.close(); }
 }
 
+async function testPhotoRetry(browser) {
+  const context = await browser.newContext({viewport:{width:390,height:760}});
+  try {
+    await context.addInitScript(() => {
+      const fetchNative = window.fetch;
+      window.failPhoto = true;
+      window.fetch = (url, options) => {
+        if (window.failPhoto && options?.cache === 'reload' && String(url).endsWith('/olen-pyatnistyij.webp')) {
+          return Promise.resolve(new Response(null,{status:503}));
+        }
+        return fetchNative(url,options);
+      };
+    });
+    const page = await context.newPage();
+    await page.goto(profilePage);
+    await page.locator(profileStatus + '[data-state="retrying"]').waitFor(waiting);
+    const check = page.locator('.profile-offline-check');
+    const progress = page.locator(progressSelector);
+    assert(!await check.isVisible());
+    assert(Number(await progress.getAttribute('aria-valuenow')) < 100);
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator(profileStatus + '[data-state="offline"]').waitFor(waiting);
+    assert(!await check.isVisible());
+    await page.evaluate(() => { window.failPhoto = false; });
+    await context.setOffline(false);
+    await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
+    assert(await check.isVisible());
+    const missing = await page.evaluate(async () => {
+      const catalogue = await caches.match(new URL('catalogue.json',location.href));
+      const photos = new Set((await catalogue.json()).map(animal=>animal.thumbnail).filter(Boolean));
+      const results = await Promise.all([...photos].map(photo=>caches.match(new URL(photo,location.href))));
+      return results.filter(copy=>!copy?.ok || !copy.headers.get('content-type')?.startsWith('image/')).length;
+    });
+    assert.equal(missing,0);
+    await context.setOffline(true);
+    await page.goto(base + 'index.html#species/olen-pyatnistyij');
+    await page.waitForFunction(()=>document.querySelector('#species-photo img')?.naturalWidth > 0,null,waiting);
+  } finally { await context.close(); }
+}
+
 async function testCaracalPlayback(browser) {
   const context = await browser.newContext({viewport:{width:390,height:760}});
   try {
@@ -223,7 +264,8 @@ async function testCaracalPlayback(browser) {
     await testResume(browser);
     for (const type of ['wifi','cellular']) await testWeakConnection(browser,type);
     await testTransferTimeout(browser);
+    await testPhotoRetry(browser);
     await testCaracalPlayback(browser);
-    console.log('Download order, reconnect, slow connection, timeout and playback from the catalogue and map online and offline passed.');
+    console.log('Download order, reconnect, photo retry, timeout and playback from the catalogue and map online and offline passed.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

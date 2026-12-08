@@ -176,8 +176,16 @@ async function webScenario(browser) {
     await listedPlaces(page,['4','7']);
     state.status = 503;
     await refresh(page);
-    await page.waitForFunction(()=>parkGuideData.speciesLocationsStatus==='expired');
-    await listedPlaces(page,['3','10']);
+    await page.waitForFunction(()=>parkGuideData.speciesLocationsStatus==='last-saved');
+    await listedPlaces(page,['4','7']);
+    await context.setOffline(true);
+    const reopened = await context.newPage();
+    await reopened.goto(card);
+    await listedPlaces(reopened,['4','7']);
+    assert.equal(await reopened.evaluate(()=>parkGuideData.speciesLocationsStatus),'last-saved');
+    assert.equal(await reopened.locator('#species-location').innerText(),'Последние сохранённые места');
+    await reopened.close();
+    await context.setOffline(false);
     state.status = 200;
     locations(state);
     await refresh(page);
@@ -203,10 +211,11 @@ async function nativeScenario(browser) {
     assert.equal(state.requests[0].headers.cookie,undefined);
     state.checkedAge = 601;
     await refresh(page);
-    await page.waitForFunction(()=>parkGuideData.speciesLocationsStatus==='expired');
-    await listedPlaces(page,['3','10']);
+    await page.waitForFunction(()=>parkGuideData.speciesLocationsStatus==='last-saved');
+    await listedPlaces(page,['7']);
+    assert.match(await page.locator('#species-location').textContent(),/сохранённое место/);
     assert.deepEqual(errors,[]);
-    console.log('Native API origin and the server timestamp expiry passed.');
+    console.log('Native API origin and offline retention after the freshness window passed.');
   } finally { await context.close(); }
 }
 
