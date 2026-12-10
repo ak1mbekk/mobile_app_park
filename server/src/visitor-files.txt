@@ -2,6 +2,7 @@ assets/audio/alpaca.mp3
 assets/audio/camel-donkey.mp3
 assets/audio/capybara.mp3
 assets/audio/caracal.mp3
+assets/audio/european-bison.mp3
 assets/audio/fallow-deer.mp3
 assets/audio/lamancha-boer.mp3
 assets/audio/llama.mp3

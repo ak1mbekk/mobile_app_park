@@ -61,7 +61,7 @@ async function testResume(browser) {
     assert.equal(await progress.locator('[data-offline-percent]').innerText(), `${await progress.getAttribute('aria-valuenow')}%`);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller),null,waiting);
     await context.setOffline(true);
-    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 12'}).waitFor(waiting);
+    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 13'}).waitFor(waiting);
     const partial = Number(await progress.getAttribute('aria-valuenow'));
     assert(partial > 0 && partial < 100);
     assert.equal(await progress.locator('[data-offline-percent]').innerText(), `${partial}%`);
@@ -70,7 +70,7 @@ async function testResume(browser) {
     assert(await progress.locator('.offline-wait-icon').isVisible());
     assert(!await progress.locator('.offline-download-icon').isVisible());
     await page.reload();
-    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 12'}).waitFor(waiting);
+    await page.locator(profileStatus + '[data-state="offline"]').filter({hasText:'Карта сохранена · аудио 2 из 13'}).waitFor(waiting);
     assert.equal(Number(await progress.getAttribute('aria-valuenow')), partial);
     assert.deepEqual(await page.evaluate(() => window.audioRequests), []);
     await page.goBack();
@@ -86,7 +86,7 @@ async function testResume(browser) {
     await page.evaluate(() => window.releaseRecording());
     await page.locator(profileStatus + '[data-state="saved"]').waitFor({...waiting,state:'attached'});
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal','fallow-deer','red-deer','moose','yak']);
+      ['llama','camel-donkey','lamancha-boer','capybara','raccoon','caracal','fallow-deer','european-bison','red-deer','moose','yak']);
     await page.locator('.z-dock a[href="#profile"]').click();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.equal(await heading.innerText(), 'Путеводитель скачан');
@@ -112,6 +112,7 @@ async function testResume(browser) {
     assert(await page.locator('.guide-story-photos img').first().evaluate(image => image.decode().then(() => true)));
 
     for (const [slug, file, title, minimumDuration] of [
+      ['zubr', 'european-bison', 'Европейский зубр', 47],
       ['olen-blagorodnyij', 'red-deer', 'Благородный олень', 27],
       ['los', 'moose', 'Лось', 32],
       ['yak', 'yak', 'Як', 33],
@@ -140,7 +141,7 @@ async function testWeakConnection(browser, type) {
     await page.goto(profilePage);
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     assert.deepEqual(await page.evaluate(() => window.audioRequests),
-      ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal','fallow-deer','red-deer','moose','yak']);
+      ['watusi','lamancha-boer','camel-donkey','alpaca','llama','capybara','raccoon','caracal','fallow-deer','european-bison','red-deer','moose','yak']);
 
     await page.reload();
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
@@ -171,7 +172,7 @@ async function testTransferTimeout(browser) {
     await page.locator(profileStatus + '[data-state="saved"]').waitFor(waiting);
     const requests = await page.evaluate(() => window.audioRequests);
     assert(requests.filter(file => file === 'watusi').length >= 2);
-    assert.equal(new Set(requests).size,12);
+    assert.equal(new Set(requests).size,13);
   } finally { await context.close(); }
 }
 

@@ -1,6 +1,6 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide153';
+const cacheName = 'animal-park-map:zoo-guide154';
 const photoCacheName = 'animal-park-map:guide-photos-v1';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
