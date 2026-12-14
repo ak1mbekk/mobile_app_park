@@ -15,6 +15,8 @@
   const groupOrder = ['Млекопитающие','Птицы','Другие'];
   const groupLabels = {'Все':'Все виды','Другие':'Другие виды'};
   const featuredSlugs = ['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
+  const arSlug = 'enot-poloskun';
+  const arName = document.querySelector('.z-ar-primary small').textContent.trim();
   const groupOfCategory = new Map([
     ...['Млекопитающие','Парнокопытные','Парнокопытное','Приматы','Грызуны','Хищные'].map(name=>[name,'Млекопитающие']),
     ...['Другие птицы','Хищные птицы','Экзотические птицы'].map(name=>[name,'Птицы'])
@@ -26,6 +28,7 @@
   let catalogRequest;
   let catalogueLoaded = false;
   let facts, factsRequest;
+  let localAlignment, alignmentRequest;
   window.parkGuide.speciesName=slug=>bySlug.get(slug)?.name;
   window.parkGuide.speciesPhoto=slug=>bySlug.get(slug)?.thumbnail;
   let entries = [...grid.querySelectorAll('.animalcard')].map(fallbackCard => {
@@ -148,6 +151,7 @@
   function detail(loading = false) {
     const entry = detailEntry();
     const photo = document.getElementById('species-photo');
+    document.getElementById('species-ar').hidden = entry?.slug !== arSlug;
     document.getElementById('species-name').textContent = entry?.name || (loading ? 'Загружаем карточку…' : 'Карточка недоступна');
     if (entry) document.title = entry.name + ' · Парк животных';
     document.getElementById('species-group').textContent = entry?.category || '';
@@ -171,6 +175,23 @@
     }
   }
 
+  // The legacy x/y fields describe a different plan. Only promise a map point
+  // when the current projection can actually render it.
+  function hasMapPoint(place) {
+    if (place.plan || place.raster) return true;
+    const source = window.parkGuideData;
+    const alignment = source.live ? source.current.mapAlignment : localAlignment;
+    if (!alignment && !source.live && !alignmentRequest && location.protocol !== 'file:') {
+      alignmentRequest = source.load('map-alignment.json').then(data => {
+        localAlignment = data;
+        if (speciesScreen.classList.contains('current')) renderLocations(detailEntry());
+      }).catch(() => { alignmentRequest = null; });
+    }
+    const corrected = alignment?.animalPositions?.[place.zone + '/' + place.id];
+    return Boolean(alignment && place.geo)
+      || (Array.isArray(corrected) && corrected.length === 2 && corrected.every(Number.isFinite));
+  }
+
   function renderLocations(entry) {
     const mapLink=document.getElementById('species-place');
     const guide = window.parkGuide;
@@ -189,6 +210,9 @@
       if (evidence) placeNote.textContent += ' · ' + guide.evidenceLabels[evidence].toLocaleLowerCase('ru');
       else if (fromParkPlan) placeNote.textContent += ' · по схеме парка';
       else if (lastSaved) placeNote.textContent += ' · сохранённое место';
+      const positioned = hasMapPoint(singlePlace);
+      if (!positioned) placeNote.textContent += ' · точное место уточняется';
+      mapLink.querySelector('span').textContent = positioned ? 'На карте' : 'Показать зону';
     } else placeNote.textContent = locations.length
       ? (fromParkPlan ? 'Места по схеме парка' : lastSaved ? 'Последние сохранённые места' : 'Места на карте парка')
       : noPosition ? 'Место на карте уточняется.' : '';
@@ -291,7 +315,11 @@
   function applyCatalogue(data) {
     bySlug.clear();
     indexLocations();
-    for (const entry of data) bySlug.set(entry.slug, entry);
+    for (const entry of data) {
+      // Some park exports title-case the second half of a hyphenated species.
+      const sameSpecies = entry.slug === arSlug && normalize(entry.name) === normalize(arName);
+      bySlug.set(entry.slug, sameSpecies ? {...entry, name:arName} : entry);
+    }
     const rest = [...bySlug.values()].filter(entry => !featuredSlugs.includes(entry.slug))
       .sort((a,b) => a.name.localeCompare(b.name,'ru'));
     entries = [...featuredSlugs.map(slug => bySlug.get(slug)).filter(Boolean), ...rest].map(indexAnimal);
@@ -331,7 +359,10 @@
     if (speciesScreen.classList.contains('current')) renderLocations(detailEntry());
   });
   window.addEventListener('online', () => {
-    if (speciesScreen.classList.contains('current') && detailEntry()) loadSpeciesFacts();
+    if (speciesScreen.classList.contains('current') && detailEntry()) {
+      loadSpeciesFacts();
+      renderLocations(detailEntry());
+    }
     if (capybaraScreen.classList.contains('current')) showCapybaraFacts();
   });
   document.addEventListener('conceptscreen', event => {

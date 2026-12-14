@@ -60,7 +60,13 @@ const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editoria
       await page.locator('#species-photo img').evaluate(image=>image.decode());
       const description=page.locator('#species-description');
       await description.waitFor();
-      assert.ok(await description.evaluate(element=>element.compareDocumentPosition(document.getElementById('species-location')) & Node.DOCUMENT_POSITION_FOLLOWING));
+      assert.equal(await page.locator('#species-name').textContent(),'Енот-полоскун');
+      assert.equal(await page.locator('#species-place span').textContent(),'Показать зону');
+      assert.equal(await page.locator('#species-ar').getAttribute('href'),'ar-animals.html');
+      for (const id of ['species-location','species-place','species-ar']) {
+        assert.ok(await page.locator('#'+id).isVisible());
+        assert.ok(await description.evaluate((element,id)=>element.compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_PRECEDING,id));
+      }
       assert.equal(await page.locator('#species').getByRole('link',{name:/на сайте парка/i}).count(),0);
       await validate('species',width);
       await page.screenshot({path:path.join(output,`species-${theme}-${width}.png`)});

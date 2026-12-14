@@ -1,10 +1,16 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide154';
+const cacheName = 'animal-park-map:zoo-guide160';
 const photoCacheName = 'animal-park-map:guide-photos-v1';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
+// The visitor build replaces these paths with the same immutable URLs used by the AR page.
+const arPageAssets = ['ar-animals.css','guide-history.js','ar-facts-motion.js','ar-raccoon.js','ar-encounter.js','ar-animals.js'];
 const shell = [
+  'ar-animals.html',...arPageAssets,
+  'assets/ar/raccoon.glb','assets/ar/raccoon-standing.webp','assets/ar/paper-deer-reference.png',
+  'assets/ar/encounter-poster.png','assets/ar/encounter-hand.webp',
+  'assets/ar/raccoon-tracks.webp','assets/ar/raccoon-water.webp','assets/ar/raccoon-mask.webp','assets/ar/raccoon-food.webp',
   'audio-stops.js','audio-guide.js','guide-theme.js','guide-entry.js','guide-screen.js','map-tab-start.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js',
   'assets/species/alpaka.webp','assets/species/oslyi.webp','assets/species/burskaya-koza.webp',
   'assets/species/bactrian-camel.jpg','assets/species/lamancha-goat.jpg',
@@ -105,7 +111,7 @@ async function keepDownloadedPhotos(previousCaches) {
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    const shellRequests = shell.filter(path => !Object.hasOwn(guideData, path))
+    const shellRequests = [...new Set(shell)].filter(path => !Object.hasOwn(guideData, path))
       .map(path => new Request(new URL(path, base), {cache:'reload'}));
     await cache.addAll(shellRequests);
     await Promise.all(Object.entries(guideData).map(async ([path, validate]) => {
@@ -207,7 +213,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(serveAudio(request));
     return;
   }
-  const isPage = request.mode === 'navigate' && ['', 'index.html', 'map.html'].includes(path);
+  const isPage = request.mode === 'navigate' && ['', 'index.html', 'map.html', 'ar-animals.html'].includes(path);
   const validate = Object.hasOwn(guideData, path) ? guideData[path] : undefined;
   // Links from the API manifest identify exact bytes, even after a data update.
   if (validate && url.searchParams.has('v')) return;

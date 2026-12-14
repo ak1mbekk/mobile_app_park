@@ -37,6 +37,7 @@ const RESOURCES: [(&str, &str); 5] = [
 ];
 const VISITOR_FILES: &str = include_str!("visitor-files.txt");
 const VISITOR_CSP: &str = include_str!("visitor-csp.txt");
+const AR_RELEASE_ASSETS: &str = include_str!("ar-release-assets.txt");
 
 #[derive(Clone)]
 struct Guide {
@@ -69,6 +70,32 @@ struct ResourceVersion {
 
 fn checksum(body: &[u8]) -> String {
     format!("{:x}", Sha256::digest(body))
+}
+
+fn ar_asset_routes(directory: &Path) -> io::Result<Router<Guide>> {
+    let mut routes = Router::new();
+    for file in AR_RELEASE_ASSETS.lines() {
+        let (stem, extension) = file.rsplit_once('.').ok_or_else(||
+            io::Error::new(io::ErrorKind::InvalidData, "Invalid AR asset file name"))?;
+        let content_type = match extension {
+            "css" => "text/css",
+            "js" => "text/javascript",
+            _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid AR asset file extension")),
+        };
+        let bytes = axum::body::Bytes::from(std::fs::read(directory.join(file))?);
+        let version = checksum(&bytes);
+        let path = format!("/demo/{stem}.{}.{extension}", &version[..16]);
+        routes = routes.route(&path, get(move || {
+            let body = bytes.clone();
+            async move {
+                ([
+                    (header::CONTENT_TYPE, content_type),
+                    (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+                ], body)
+            }
+        }));
+    }
+    Ok(routes)
 }
 
 async fn read_park_resource(
@@ -323,6 +350,7 @@ async fn species_locations(State(guide): State<Guide>, request: HeaderMap) -> Re
 }
 
 async fn protect_request(State(slots): State<Arc<Semaphore>>, request: Request, next: Next) -> Response {
+    let ar_page = request.uri().path() == "/demo/ar-animals.html";
     let mut response = match slots.try_acquire() {
         Ok(_slot) => match tokio::time::timeout(Duration::from_secs(10), next.run(request)).await {
             Ok(response) => response,
@@ -337,13 +365,17 @@ async fn protect_request(State(slots): State<Arc<Semaphore>>, request: Request, 
         .is_some_and(|value| value.starts_with("text/html")) {
         let policy = format!("{}; frame-ancestors 'none'", VISITOR_CSP.trim());
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("valid visitor CSP"));
-        headers.insert(header::HeaderName::from_static("permissions-policy"), HeaderValue::from_static(
-            "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), camera=(), microphone=()"));
+        let permissions = if ar_page {
+            "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), camera=(self), microphone=()"
+        } else {
+            "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), camera=(), microphone=()"
+        };
+        headers.insert(header::HeaderName::from_static("permissions-policy"), HeaderValue::from_static(permissions));
     }
     response
 }
 
-fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
+fn router(guide: Guide, webview_origins: Vec<HeaderValue>, ar_assets: Router<Guide>) -> Router {
     let php_enabled = guide.php_catalogue.is_some();
     let snapshot_cors = CorsLayer::new()
         .allow_origin(webview_origins)
@@ -396,7 +428,7 @@ fn router(guide: Guide, webview_origins: Vec<HeaderValue>) -> Router {
         }
     }
 
-    routes
+    routes.merge(ar_assets)
         .layer(middleware::from_fn_with_state(Arc::new(Semaphore::new(64)), protect_request))
         .with_state(guide)
 }
@@ -432,6 +464,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "Configure either the ZooKeeper PHP catalogue or the ZooKeeper publication").into());
     }
     check_release(&demo_dir).await?;
+    let ar_assets = ar_asset_routes(&demo_dir)?;
     let content = content::Directory::from_env(&demo_dir)?;
     let publication = publication::Source::from_env(&demo_dir)?;
     let php_catalogue = php_catalogue::Catalogue::from_env()?;
@@ -449,7 +482,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = TcpListener::bind(address).await?;
     println!("Park guide server listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, router(Guide { demo_dir, publication, php_catalogue, php_enclosures, php_species_locations, content }, webview_origins))
+    axum::serve(listener, router(Guide { demo_dir, publication, php_catalogue, php_enclosures, php_species_locations, content }, webview_origins, ar_assets))
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

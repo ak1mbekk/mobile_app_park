@@ -2,6 +2,11 @@ name: Visitor Android
 
 on:
   workflow_dispatch:
+    inputs:
+      preview_version_code:
+        description: 'Version code for an installable preview update (24 or greater). Leave empty for smoke build.'
+        type: string
+        required: false
   push:
     branches: ['3.0']
   pull_request:
@@ -97,5 +102,66 @@ jobs:
       - run: npm run visitor:android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: visitor-android-preview
+          name: visitor-android-smoke
           path: release/android/AnimalPark-3.0-test-*.apk
+
+  preview-update:
+    name: Sign an Android preview update
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/3.0' && inputs.preview_version_code != ''
+    needs: [audit-dependencies, verify-apk]
+    runs-on: ubuntu-24.04
+    environment: visitor-preview
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Prepare Android SDK 36
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.0.0/aapt2" ]]; then
+            shopt -s nullglob
+            managers=("$sdk"/cmdline-tools/*/bin/sdkmanager)
+            if [[ ! -x "${managers[0]:-}" ]]; then
+              echo '::error::Android SDK 36 is missing and sdkmanager could not be found in the Android SDK directory.'
+              exit 1
+            fi
+            "${managers[0]}" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Build and verify with the persistent preview signer
+        shell: bash
+        env:
+          PARK_GUIDE_VERSION_CODE: ${{ inputs.preview_version_code }}
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PARK_GUIDE_PREVIEW_KEYSTORE_BASE64 }}
+          PARK_GUIDE_PREVIEW_STORE_PASSWORD: ${{ secrets.PARK_GUIDE_PREVIEW_STORE_PASSWORD }}
+          PARK_GUIDE_PREVIEW_KEY_ALIAS: ${{ secrets.PARK_GUIDE_PREVIEW_KEY_ALIAS }}
+          PARK_GUIDE_PREVIEW_KEY_PASSWORD: ${{ secrets.PARK_GUIDE_PREVIEW_KEY_PASSWORD }}
+          TELEGRAM_PACK_URL: ${{ vars.PARK_VISITOR_TELEGRAM_PACK_URL }}
+        run: |
+          if [[ -z "$PREVIEW_KEYSTORE_BASE64" ]]; then
+            echo '::error::Configure the persistent preview keystore in the visitor-preview environment.'
+            exit 1
+          fi
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/visitor-preview-key.XXXXXXXX")"
+          trap 'rm -f -- "$keyfile"' EXIT
+          printf '%s' "$PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          unset PREVIEW_KEYSTORE_BASE64
+          export PARK_GUIDE_PREVIEW_KEYSTORE="$keyfile"
+          if [[ -n "$TELEGRAM_PACK_URL" ]]; then export PARK_VISITOR_TELEGRAM_PACK_URL="$TELEGRAM_PACK_URL"; fi
+          node scripts/build-visitor.mjs android --preview-update
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: visitor-android-update-r${{ inputs.preview_version_code }}
+          path: release/android/AnimalPark-3.0-preview-r${{ inputs.preview_version_code }}.apk
+          if-no-files-found: error

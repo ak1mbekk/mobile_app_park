@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -9,9 +10,10 @@ const [target = 'web', ...options] = process.argv.slice(2);
 const offline = options.includes('--offline');
 const release = options.includes('--release');
 const bundle = options.includes('--bundle');
-assert(['web', 'android', 'ios'].includes(target) && options.every(option => ['--offline', '--release', '--bundle'].includes(option))
-  && (target === 'android' || options.length === 0) && (!bundle || release),
-  'Usage: build-visitor.mjs web|android|ios [--offline] [--release [--bundle]]');
+const previewUpdate = options.includes('--preview-update');
+assert(['web', 'android', 'ios'].includes(target) && options.every(option => ['--offline', '--release', '--bundle', '--preview-update'].includes(option))
+  && (target === 'android' || options.length === 0) && (!bundle || release) && (!previewUpdate || !release),
+  'Usage: build-visitor.mjs web|android|ios [--offline] [--preview-update | --release [--bundle]]');
 
 function visitorConfig() {
   if (target === 'web') return {mode:'web'};
@@ -27,13 +29,31 @@ function visitorConfig() {
 function androidVersionCode() {
   if (target !== 'android') return;
   const value = process.env.PARK_GUIDE_VERSION_CODE;
-  if (value === undefined && !release) return;
+  if (value === undefined && !release && !previewUpdate) return;
   assert(/^[1-9][0-9]{0,9}$/.test(value ?? '') && Number(value) <= 2100000000,
     'Set PARK_GUIDE_VERSION_CODE to an integer from 1 to 2100000000');
   return Number(value);
 }
 
+function previewSigning(versionCode) {
+  if (!previewUpdate) return;
+  assert(versionCode > 23, 'An update for the preview channel requires PARK_GUIDE_VERSION_CODE of at least 24');
+  const {PARK_GUIDE_PREVIEW_KEYSTORE: keyStore, PARK_GUIDE_PREVIEW_KEY_ALIAS: keyAlias,
+    PARK_GUIDE_PREVIEW_STORE_PASSWORD: storePassword, PARK_GUIDE_PREVIEW_KEY_PASSWORD: keyPassword} = process.env;
+  assert(keyStore && keyAlias && storePassword && keyPassword,
+    'Set all four PARK_GUIDE_PREVIEW_* signing variables for an Android preview update');
+  return {keyStore: resolve(keyStore), keyAlias};
+}
+
+function telegramPack() {
+  const url = process.env.PARK_VISITOR_TELEGRAM_PACK_URL;
+  assert(url === undefined || (url === url.trim() && /^https:\/\/t\.me\/addstickers\/[A-Za-z0-9_]+\/?$/.test(url)),
+    'PARK_VISITOR_TELEGRAM_PACK_URL must be an https://t.me/addstickers/ link');
+  return url;
+}
+
 const config = visitorConfig();
+const telegramPackUrl = telegramPack();
 const signIn = process.env.PARK_GUIDE_TICKET_SIGN_IN_URL?.trim();
 const tickets = process.env.PARK_GUIDE_MY_TICKETS_URL?.trim();
 if (signIn || tickets) {
@@ -46,6 +66,7 @@ if (signIn || tickets) {
   config.ticketPortal = {signIn, tickets};
 }
 const requestedVersionCode = androidVersionCode();
+const previewKey = previewSigning(requestedVersionCode);
 const output = join(root, 'dist', 'visitor');
 mkdirSync(output, {recursive:true});
 const stage = mkdtempSync(join(output, target + '-'));
@@ -61,9 +82,41 @@ for (const file of visitorFiles) {
   mkdirSync(dirname(destination), {recursive:true});
   copyFileSync(source, destination);
 }
+
+// Old service workers ignore URL query strings when matching cached files.
+// AR documents therefore reference content-addressed paths at the same directory depth.
+function stageArAssets() {
+  const arPage = join(web, 'demo', 'ar-animals.html');
+  const worker = join(web, 'demo', 'guide-worker.js');
+  let html = readFileSync(arPage, 'utf8');
+  const files = readFileSync(join(root, 'server', 'src', 'ar-release-assets.txt'), 'utf8').trim().split(/\r?\n/);
+  const resources = files.map(file => {
+    assert(visitorFiles.includes(file) && /^[a-z0-9-]+\.(?:css|js)$/.test(file), 'Invalid AR resource: ' + file);
+    const source = join(web, 'demo', file);
+    const bytes = readFileSync(source);
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+    const name = file.replace(/\.(css|js)$/, `.${hash}.$1`);
+    const reference = `="${file}"`;
+    assert(html.includes(reference), 'Missing AR resource reference: ' + file);
+    html = html.replace(reference, `="${name}"`);
+    writeFileSync(join(web, 'demo', name), bytes);
+    return name;
+  });
+  if (telegramPackUrl) {
+    assert(/<body\b/.test(html) && !/\bdata-telegram-pack\s*=/.test(html), 'AR reward expects an unconfigured body');
+    html = html.replace(/<body\b/, `<body data-telegram-pack="${telegramPackUrl}"`);
+  }
+  writeFileSync(arPage, html);
+  const template = readFileSync(worker, 'utf8');
+  const assetList = /^const arPageAssets = \[[^\r\n]*\];$/m;
+  assert(assetList.test(template), 'Missing AR resource list in the service worker');
+  writeFileSync(worker, template.replace(assetList, `const arPageAssets = ${JSON.stringify(resources)};`));
+}
+
+stageArAssets();
 const policy = readFileSync(join(root, 'server', 'src', 'visitor-csp.txt'), 'utf8').trim();
 const nativePolicy = config.origin ? policy.replace("connect-src 'self'", "connect-src 'self' " + config.origin) : policy;
-for (const page of ['index.html', 'map.html']) {
+for (const page of ['index.html', 'map.html', 'ar-animals.html']) {
   const path = join(web, 'demo', page);
   const html = readFileSync(path, 'utf8');
   const charset = '<meta charset="utf-8">';
@@ -151,12 +204,28 @@ function buildAndroid() {
   const tools = join(resolve(sdk), 'build-tools', '36.0.0');
   const manifest = execFileSync(join(tools, windows ? 'aapt2.exe' : 'aapt2'), ['dump', 'badging', apk], {encoding:'utf8'});
   assert(manifest.includes(`name='${applicationId}' versionCode='${versionCode}' versionName='${versionName}'`));
-  run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', '--print-certs', apk]);
-  run(java, [join(root, 'scripts', 'VerifyVisitorAssets.java'), apk, web]);
+  const signer = ['-jar', join(tools, 'lib', 'apksigner.jar')];
+  let signedApk = apk;
+  if (previewKey) {
+    signedApk = join(stage, 'signed-preview.apk');
+    run(java, [...signer, 'sign', '--ks', previewKey.keyStore, '--ks-key-alias', previewKey.keyAlias,
+      '--ks-pass', 'env:PARK_GUIDE_PREVIEW_STORE_PASSWORD', '--key-pass', 'env:PARK_GUIDE_PREVIEW_KEY_PASSWORD',
+      '--v4-signing-enabled', 'false', '--out', signedApk, apk]);
+  }
+  const certificates = execFileSync(java, [...signer, 'verify', '--print-certs', signedApk], {encoding:'utf8'});
+  console.log(certificates.trim());
+  if (previewKey) {
+    const signers = [...certificates.matchAll(/certificate SHA-256 digest: ([a-f0-9]{64})/gi)];
+    assert.equal(signers.length, 1, 'Android preview must have one signer');
+    assert.equal(signers[0][1].toLowerCase(), 'b5a0ef99df79de0bb9f59090f768cc1ac0613d34d290c70f3ccadf82903b6b4d',
+      'Preview signer differs from the certificate of already installed previews');
+  }
+  run(java, [join(root, 'scripts', 'VerifyVisitorAssets.java'), signedApk, web]);
   mkdirSync(artifacts, {recursive:true});
-  const name = release ? `AnimalPark-${versionName}-pilot-r${versionCode}` : `AnimalPark-3.0-test-r${versionCode}`;
+  const name = release ? `AnimalPark-${versionName}-pilot-r${versionCode}`
+    : `AnimalPark-3.0-${previewUpdate ? 'preview' : 'test'}-r${versionCode}`;
   const result = join(artifacts, `${name}${config.mode === 'api' ? '-api' : ''}.apk`);
-  copyFileSync(apk, result);
+  copyFileSync(signedApk, result);
   console.log(result);
 }
 

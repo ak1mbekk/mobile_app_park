@@ -205,6 +205,9 @@ test('navigation uses the page from the same installed release as its stylesheet
     saved: () => new Response('installed release'),
   });
   assert.equal(await (await app.request('index.html', undefined, 'navigate').response).text(), 'installed release');
+  assert.equal(await (await app.request('ar-animals.html', undefined, 'navigate').response).text(), 'installed release');
+  assert.equal(await (await app.request('ar-animals.js').response).text(), 'installed release');
+  assert.equal(app.request('ar-animals.0123456789abcdef.js').response, undefined);
   assert.equal(requests, 0);
 });
 

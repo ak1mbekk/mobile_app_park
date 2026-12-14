@@ -47,16 +47,23 @@ async function checkMap(browser,{flat,denied,width}) {
       }});
     },denied);
     await page.clock.install();
-    await page.goto(url+(flat ? '' : '?view=3d')+'#map/1/36');
+    await page.goto(url+(flat ? '' : '?view=3d')+'#map/1');
     if (!flat) await page.locator('.park-surface.maplibregl-map:not([aria-busy])').waitFor();
     const compass = page.getByRole('button',{name:'Направление',exact:true});
-    await compass.tap();
-    await page.getByRole('button',{name:'Направление',exact:true,pressed:true}).waitFor();
+    const locate = page.getByRole('button',{name:'Моё местоположение',exact:true});
+    await locate.waitFor();
+    assert.equal(await compass.isVisible(),false);
+    await locate.tap();
     const gps = await page.evaluate(async () => {
       const cal = await fetch('map-alignment.json').then(response=>response.json());
       const read = parkProjection.crs.pointToLatLng(parkProjection.toWorld(cal,312.819,1368.881),16);
       return {latitude:read.lat,longitude:read.lng,accuracy:5,speed:null,heading:null};
     });
+    await page.evaluate(coords=>headingTest.position(coords,Date.now()),gps);
+    await compass.tap();
+    await page.getByRole('button',{name:'Направление',exact:true,pressed:true}).waitFor();
+    const bounds = await compass.boundingBox();
+    assert(bounds.width>=44 && bounds.height>=44 && bounds.x+bounds.width<=width);
     await page.evaluate(coords=>headingTest.position(coords,Date.now()),gps);
     const point = page.locator('.map-heading-marker');
     await point.waitFor();
@@ -92,6 +99,9 @@ async function checkMap(browser,{flat,denied,width}) {
       await page.getByText('Ожидаем сигнал GPS…',{exact:true}).waitFor();
       await page.evaluate(coords=>headingTest.position(coords,Date.now()),gps);
       await page.locator('.map-heading-marker[data-source=compass]').waitFor();
+      await page.locator('.map-search-toggle').tap();
+      await page.locator('#animal-map-query').fill('капибара');
+      await page.locator('#animal-map-matches .map-search-match').first().tap();
       await page.getByRole('button',{name:'Проложить маршрут'}).tap();
       await page.evaluate(coords=>headingTest.position(coords,Date.now()),gps);
       await page.getByRole('button',{name:'Завершить маршрут'}).waitFor();
@@ -113,8 +123,6 @@ async function checkMap(browser,{flat,denied,width}) {
       await compass.tap();
       await page.getByRole('button',{name:'Направление',exact:true,pressed:false}).waitFor();
     }
-    const bounds = await compass.boundingBox();
-    assert(bounds.width>=44 && bounds.height>=44 && bounds.x+bounds.width<=width);
     assert.deepEqual(errors,[]);
     console.log(flat ? '2D compass' : '3D compass',denied ? 'GPS fallback and denied permission' : 'stationary rotation, GPS loss and shared route location');
   } finally { await context.close(); }
