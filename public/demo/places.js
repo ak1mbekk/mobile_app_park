@@ -36,7 +36,7 @@
     {zone:1,id:'53',badge:'53…',name:'Мир экзотических животных',x:102,y:54,detail:'Вольеры 53.1–53.9'},
     {zone:1,id:'50',badge:'50',name:'Место кормления у № 50',x:143,y:69,detail:'Дикообразы и сурикаты · по программе кормлений',species:['indijskij-dikobraz','surikatyi']},
     {zone:1,id:'lake49',badge:'≈',name:'Озеро у вольера № 49',x:163,y:102,detail:'Наблюдение за кормлением аистов с берега'},
-    {zone:1,id:'15',badge:'15',name:'Северный олень',x:208,y:373,plan:[244,363],species:['severnyij-olen']},
+    {zone:1,id:'15',badge:'15',name:'Северный олень',x:208,y:373,plan:[244,363],species:['severnyij-olen'],audioStory:'severnyij-olen'},
     {zone:1,id:'65wc',badge:'WC',name:'Туалет у водоёма',x:558,y:74,plan:[347,134],approximate:true,service:'Туалеты'},
     {zone:1,id:'rest',badge:'Отдых',name:'Зона отдыха',x:99,y:139,plan:[111,281],approximate:true,service:'Места отдыха'},
     // Bench groups drawn on the 12.11.2025 visitor plan, matched to the guest paths and banks.
@@ -60,7 +60,7 @@
     {zone:1,id:'41.1-41.8',name:'Ушастая сова, кеклик и декоративный голубь',plan:[202,175],species:['ushastaya-sova'],detail:'На схеме эти птицы подписаны вместе для ряда 41.1–41.8. Метка показывает приблизительное положение ряда.'},
     {zone:1,id:'42',name:'Филин',plan:[176,183],species:['filin'],detail:'Участок 42 по схеме парка, западнее ряда с ушастой совой. Положение метки ориентировочное.'},
     {zone:1,id:'squirrels-west',name:'Белки',plan:[202,320],detail:'Территория белок у западной гостевой дорожки.',species:['belka-evropejskaya','dvuxczvetnaya-belka'],keywords:['белки']},
-    {zone:2,id:'1',badge:'1',name:'Хайленд',x:77,y:232,species:['hijlend']},
+    {zone:2,id:'1',badge:'1',name:'Хайленд',x:77,y:232,species:['hijlend'],audioStory:'hijlend'},
     {zone:2,id:'11',badge:'11',name:'Зубр европейский',x:349,y:513,plan:[526,594],species:['zubr']},
     {zone:2,id:'15',badge:'15',name:'Олень благородный',x:573,y:282,plan:[735,345],species:['olen-blagorodnyij']},
     {zone:2,id:'19',badge:'19',name:'Лось',x:719,y:60,plan:[848,84],species:['los']},
@@ -152,7 +152,7 @@
     {zone:1,id:'3.1',x:319,y:521,plan:[371,468],name:'Камерунская овца',species:['ovcza-kamerunskaya']},
     {zone:1,id:'4',x:373,y:549,plan:[401,446],name:'Венгерский степной скот',species:['vengerskij-stepnoj-skot']},
     {zone:1,id:'5',x:388,y:549,plan:[435,441],name:'Ослы, в том числе пуату',species:['oslyi']},
-    {zone:1,id:'6',x:445,y:489,plan:[468,435],name:'Степной бизон',species:['amerikanskij-bizon']},
+    {zone:1,id:'6',x:445,y:489,plan:[468,435],name:'Степной бизон',species:['amerikanskij-bizon'],audioStory:'amerikanskij-bizon'},
     {zone:1,id:'6.1',x:433,y:526,plan:[475,448],name:'Камерунская коза',species:[]},
     {zone:1,id:'7',x:489,y:548,plan:[509,426],name:'Мини-шетлендский пони и валлийский козёл',species:['poni','valijskaya-koza']},
     {zone:1,id:'8',x:522,y:548,plan:[542,418],name:'Одногорбый верблюд и пони аппалуза',species:['odnogorbyij-verblyud','poni-appaluza']},
@@ -177,7 +177,7 @@
     {zone:1,id:'23',x:27,y:499,plan:[216,487],name:'Полярная сова',species:['polyarnaya-sova']},
     {zone:1,id:'24',badge:'24',plan:[632,346],name:'Островной вольер № 24',detail:'На плане указана зимовка животных в тёплом домике.'},
     {zone:1,id:'30',badge:'30',plan:[673,283],name:'Контактная площадка № 30'},
-    {zone:1,id:'32',x:570,y:322,plan:[541,269],name:'Азиатский буйвол',species:['vodyanoj-bujvol-(aziatskij)']},
+    {zone:1,id:'32',x:570,y:322,plan:[541,269],name:'Азиатский буйвол',species:['vodyanoj-bujvol-(aziatskij)'],audioStory:'vodyanoj-bujvol-(aziatskij)'},
     {zone:1,id:'33',x:503,y:342,plan:[422,249],name:'Лама',species:['lama']},
     {zone:1,id:'34',x:374,y:287,plan:[376,262],name:'Альпака',species:['alpaka']},
     {zone:1,id:'34.1',x:384,y:249,plan:[371,246],name:'Мангалица',species:[]},
@@ -197,7 +197,7 @@
     {zone:2,id:'14',x:456,y:356,plan:[596,443],name:'Дагестанский тур',species:['dagestanskij-tur']},
     {zone:2,id:'16',x:675,y:250,plan:[810,306],name:'Марал',species:['moral']},
     {zone:2,id:'17',x:684,y:171,plan:[801,231],name:'Бык Хека и тарпановидная лошадь',species:['byik-xeka','tarpanovidnaya-loshad']},
-    {zone:2,id:'18',x:713,y:120,plan:[810,116],name:'Лесной бизон',species:['amerikanskij-bizon']},
+    {zone:2,id:'18',x:713,y:120,plan:[810,116],name:'Лесной бизон',species:['amerikanskij-bizon'],audioStory:'amerikanskij-bizon'},
     {zone:2,id:'20',x:680,y:37,plan:[805,34],name:'Косуля',species:['kosulya']},
     {zone:2,id:'22',x:597,y:75,plan:[723,130],name:'Пятнистый олень',species:['olen-pyatnistyij']},
     {zone:2,id:'24',x:489,y:186,plan:[620,229],name:'Як и мангалица',species:['yak']},
@@ -419,8 +419,15 @@
     return updatedPlaces;
   }
 
+  // Open the selector with the right portrait. Only its primary button may start the camera.
+  const arEncounters = new Map([
+    ['enot-poloskun', {href:'ar-animals.html?selected=raccoon', label:'Енот в AR'}],
+    ['karakal', {href:'ar-animals.html?selected=caracal', label:'Каракал в AR'}],
+    ['kapibara', {href:'ar-animals.html?selected=capybara', label:'Капибара в AR'}],
+  ]);
   const noFacilities=[];
   window.parkGuide={
+    arEncounter:slug=>arEncounters.get(slug),
     serviceGlyphs,locationLabel,zones,markerFace,speciesPortrait,bindMarkerHitChooser,legacyCafeIds,surveyBuildings,isKnownEnclosure,
     diningDestinations,mapResident,mapResidentSlug,loadMapResidents,hasSpecies,locationEvidence,evidenceLabels,observationAt,
     get places(){
