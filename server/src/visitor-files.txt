@@ -15,6 +15,7 @@ assets/ar/raccoon.glb
 assets/ar/raccoon-tracks.webp
 assets/ar/raccoon-water.webp
 assets/audio/alpaca.mp3
+assets/audio/blackbuck.mp3
 assets/audio/camel-donkey.mp3
 assets/audio/capybara.mp3
 assets/audio/caracal.mp3
@@ -23,8 +24,11 @@ assets/audio/fallow-deer.mp3
 assets/audio/lamancha-boer.mp3
 assets/audio/llama.mp3
 assets/audio/moose.mp3
+assets/audio/ostrich.mp3
 assets/audio/raccoon.mp3
 assets/audio/red-deer.mp3
+assets/audio/red-kangaroo.mp3
+assets/audio/scimitar-oryx.mp3
 assets/audio/watusi.mp3
 assets/audio/yak.mp3
 assets/avatar-bison.webp

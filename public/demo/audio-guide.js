@@ -250,13 +250,22 @@
   let directoryState = 'loading';
   function syncDirectory(source) {
     directoryState = source === false ? 'unavailable' : 'ready';
-    stops = source === false ? [] : window.parkGuide.places.filter(point => !point.detail && stories[keyForPlace(point)]);
+    stops = source === false ? [] : window.parkGuide.places.flatMap(point => {
+      if (point.detail) return [];
+      // An explicit enclosure recording covers all residents. Otherwise
+      // keep a separate route for each resident that has a recording.
+      if (point.audioStory) return stories[point.audioStory] ? [point] : [];
+      const keys = [...new Set(point.species)].filter(key => stories[key]);
+      return keys.map((key, index) => ({
+        ...point, audioStory: key, storySuffix: index ? '/' + key : ''
+      }));
+    });
     if (document.getElementById('audio').classList.contains('current')) renderDirectory();
   }
   window.parkGuideData.ready.then(syncDirectory);
   window.parkGuideData.subscribe(syncDirectory);
   document.addEventListener('parkspecieslocationschanged', () => syncDirectory(window.parkGuideData.current));
-  const stopPath = point => point.zone + '/' + point.id;
+  const stopPath = point => point.zone + '/' + point.id + (point.storySuffix || '');
   const search = document.getElementById('audio-search');
   const clear = document.getElementById('audio-search-clear');
   const zoneFilter = document.getElementById('audio-zone-filter');
@@ -309,7 +318,7 @@
     const path = location.hash.slice('#audio'.length);
     const returnTo = !path && directory.classList.contains('guide-single') && history.state?.audioReturn;
     const selected = path && stops.find(point => path === '/' + stopPath(point) ||
-      (point.legacyId && path === '/' + point.zone + '/' + point.legacyId));
+      (point.legacyId && path === '/' + point.zone + '/' + point.legacyId + (point.storySuffix || '')));
     const query = normalize(search.value).split(' ').filter(Boolean);
     heading.textContent = selected ? stories[keyForPlace(selected)].title : 'Аудиогид';
     back.dataset.guideBack = path ? 'audio' : 'park';
@@ -336,7 +345,7 @@
         const key = keyForPlace(point);
         const route = stopPath(point);
         addToCard([key], cards, {
-          mapHref: 'map.html#map/' + route + (point.species?.includes(key) ? '/animal/' + key : ''),
+          mapHref: 'map.html#map/' + point.zone + '/' + point.id + (point.species?.includes(key) ? '/animal/' + key : ''),
           storyHref: selected ? undefined : '#audio/' + route,
         });
       }

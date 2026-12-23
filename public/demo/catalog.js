@@ -16,7 +16,7 @@
   const groupLabels = {'Все':'Все виды','Другие':'Другие виды'};
   const featuredSlugs = ['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
   const arSlug = 'enot-poloskun';
-  const arName = document.querySelector('.z-ar-primary small').textContent.trim();
+  const arName = 'Енот-полоскун';
   const groupOfCategory = new Map([
     ...['Млекопитающие','Парнокопытные','Парнокопытное','Приматы','Грызуны','Хищные'].map(name=>[name,'Млекопитающие']),
     ...['Другие птицы','Хищные птицы','Экзотические птицы'].map(name=>[name,'Птицы'])
@@ -151,7 +151,8 @@
   function detail(loading = false) {
     const entry = detailEntry();
     const photo = document.getElementById('species-photo');
-    document.getElementById('species-ar').hidden = entry?.slug !== arSlug;
+    const encounter = document.getElementById('species-ar');
+    if (encounter) encounter.hidden = entry?.slug !== arSlug;
     document.getElementById('species-name').textContent = entry?.name || (loading ? 'Загружаем карточку…' : 'Карточка недоступна');
     if (entry) document.title = entry.name + ' · Парк животных';
     document.getElementById('species-group').textContent = entry?.category || '';
