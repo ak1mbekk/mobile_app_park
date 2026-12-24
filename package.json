@@ -12,6 +12,7 @@
     "dev": "vite --port 5173 --strictPort",
     "serve:guide": "cargo run --locked --manifest-path server/Cargo.toml",
     "serve:guide:preview": "vite --config vite.visitor.config.js",
+    "ar:core": "node scripts/build-ar-core.mjs",
     "visitor:ar": "node scripts/build-visitor-ar.mjs && node scripts/build-visitor-raccoon.mjs",
     "visitor:build": "node scripts/build-visitor.mjs web",
     "visitor:android": "node scripts/build-visitor.mjs android",

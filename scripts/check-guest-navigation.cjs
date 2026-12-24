@@ -426,7 +426,7 @@ async function checkMapSearch(browser) {
     const card = page.locator('.map-result');
     await card.locator('.map-place-heading + .map-zone-note').waitFor();
     assert.equal(await card.locator('.map-walk-button').count(),0);
-    assert.equal(await card.getByRole('link',{name:'Енот в AR'}).getAttribute('href'),'ar-animals.html');
+    assert.equal(await card.getByRole('link',{name:'Енот в AR'}).getAttribute('href'),'ar-animals.html?selected=raccoon');
     await page.goBack();
     await raccoon.waitFor();
     assert.equal(await query.inputValue(),'енот');

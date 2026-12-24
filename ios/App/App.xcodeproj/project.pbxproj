@@ -12,6 +12,10 @@
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
+		38D11CE7C333410B8BDB5523 /* ParkStickersPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D11CE7C333410B8BDB5524 /* ParkStickersPlugin.swift */; };
+		8E6E977E18764129A1E514FB /* ParkARPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17E31200EFD448B9997CF4B /* ParkARPlugin.swift */; };
+		501555B49B97436DB9820E02 /* ParkRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D38481FD47544692BC8E02 /* ParkRoom.swift */; };
+		501555B49B97436DB9820E01 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D38481FD47544692BC8E01 /* SceneDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
@@ -24,6 +28,10 @@
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		38D11CE7C333410B8BDB5524 /* ParkStickersPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkStickersPlugin.swift; sourceTree = "<group>"; };
+		D17E31200EFD448B9997CF4B /* ParkARPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkARPlugin.swift; sourceTree = "<group>"; };
+		85D38481FD47544692BC8E02 /* ParkRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkRoom.swift; sourceTree = "<group>"; };
+		85D38481FD47544692BC8E01 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -66,6 +74,10 @@
 			children = (
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				38D11CE7C333410B8BDB5524 /* ParkStickersPlugin.swift */,
+				D17E31200EFD448B9997CF4B /* ParkARPlugin.swift */,
+				85D38481FD47544692BC8E02 /* ParkRoom.swift */,
+				85D38481FD47544692BC8E01 /* SceneDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -160,6 +172,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				38D11CE7C333410B8BDB5523 /* ParkStickersPlugin.swift in Sources */,
+				8E6E977E18764129A1E514FB /* ParkARPlugin.swift in Sources */,
+				501555B49B97436DB9820E02 /* ParkRoom.swift in Sources */,
+				501555B49B97436DB9820E01 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -302,7 +318,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 61;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -324,7 +340,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 61;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (

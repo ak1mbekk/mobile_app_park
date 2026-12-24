@@ -1,6 +1,6 @@
 importScripts('audio-stops.js');
 
-const cacheName = 'animal-park-map:zoo-guide160';
+const cacheName = 'animal-park-map:zoo-guide194';
 const photoCacheName = 'animal-park-map:guide-photos-v1';
 const guideCachePrefix = 'animal-park-map:zoo-guide';
 const base = new URL(self.registration.scope);
@@ -10,6 +10,20 @@ const shell = [
   'ar-animals.html',...arPageAssets,
   'assets/ar/raccoon.glb','assets/ar/raccoon-standing.webp','assets/ar/paper-deer-reference.png',
   'assets/ar/encounter-poster.png','assets/ar/encounter-hand.webp',
+  'assets/ar/raccoon-thumb.webp','assets/ar/caracal-thumb.webp','assets/ar/capybara-thumb.webp',
+  'assets/ar/caracal.glb','assets/ar/caracal-portrait.webp','assets/ar/caracal-1.webp','assets/ar/caracal-2.webp','assets/ar/caracal-3.webp','assets/ar/caracal-4.webp','assets/ar/caracal-patch.webp',
+  'assets/ar/capybara.glb','assets/ar/capybara-float.webp','assets/ar/capybara-swim.webp','assets/ar/capybara-patch.webp',
+  'assets/ar/capybara-1.webp','assets/ar/capybara-2.webp','assets/ar/capybara-3.webp','assets/ar/capybara-4.webp',
+  'assets/ar/tracker-patch.webp','assets/ar/trail-woods.webp',
+  'assets/ar/raccoon-hello.webp','assets/ar/raccoon-love.webp','assets/ar/raccoon-sleep.webp','assets/ar/raccoon-walk.webp',
+  'assets/ar/raccoon-laugh.webp','assets/ar/raccoon-what.webp','assets/ar/raccoon-not-me.webp',
+  'assets/ar/raccoon-morning.webp','assets/ar/raccoon-running.webp','assets/ar/raccoon-where.webp',
+  'assets/ar/caracal-hello.webp','assets/ar/caracal-love.webp','assets/ar/caracal-sleep.webp','assets/ar/caracal-walk.webp',
+  'assets/ar/caracal-slyshal.webp','assets/ar/caracal-osuzhdayu.webp','assets/ar/caracal-denyak-net.webp',
+  'assets/ar/caracal-ya-vsyo.webp','assets/ar/caracal-shlyopnu.webp','assets/ar/caracal-pon.webp',
+  'assets/ar/capybara-hello.webp','assets/ar/capybara-love.webp','assets/ar/capybara-sleep.webp','assets/ar/capybara-walk.webp',
+  'assets/ar/capybara-mne-po-kayfu.webp','assets/ar/capybara-kapibardak.webp','assets/ar/capybara-uzhe-lechu.webp',
+  'assets/ar/capybara-ya-v-resurse.webp','assets/ar/capybara-popodrobnee.webp','assets/ar/capybara-reshaem-vopros.webp',
   'assets/ar/raccoon-tracks.webp','assets/ar/raccoon-water.webp','assets/ar/raccoon-mask.webp','assets/ar/raccoon-food.webp',
   'audio-stops.js','audio-guide.js','guide-theme.js','guide-entry.js','guide-screen.js','map-tab-start.js','guide-config.js','guide-data.js','guide-audio-updates.js','guide-transport.js',
   'assets/species/alpaka.webp','assets/species/oslyi.webp','assets/species/burskaya-koza.webp',

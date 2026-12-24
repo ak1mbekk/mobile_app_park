@@ -211,6 +211,40 @@ test('navigation uses the page from the same installed release as its stylesheet
   assert.equal(requests, 0);
 });
 
+test('all AR models are published and available offline with the installed camera page', async () => {
+  const files = readFileSync(join(__dirname, '../server/src/visitor-files.txt'), 'utf8').trim().split(/\r?\n/);
+  let requests = 0;
+  const app = worker({
+    fetch: async () => { requests++; throw new TypeError('Network unavailable'); },
+    saved: () => new Response('installed release'),
+  });
+  for (const animal of ['raccoon', 'caracal', 'capybara']) {
+    const model = 'assets/ar/' + animal + '.glb';
+    assert.ok(files.includes(model), 'Missing from the visitor build: ' + model);
+    const page = app.request('ar-animals.html?animal=' + animal + '#camera', undefined, 'navigate');
+    assert.equal(await (await page.response).text(), 'installed release');
+    const asset = app.request(model);
+    assert.ok(asset.response, 'Missing from the worker shell: ' + model);
+    assert.equal(await (await asset.response).text(), 'installed release');
+  }
+  assert.equal(requests, 0);
+});
+
+test('AR sticker downloads and other packaged WebP images work without the network', async () => {
+  const files = readFileSync(join(__dirname, '../server/src/visitor-files.txt'), 'utf8').trim().split(/\r?\n/);
+  const images = files.filter(path => path.startsWith('assets/ar/') && path.endsWith('.webp'));
+  assert.ok(images.length > 0);
+  const app = worker({
+    fetch: async () => assert.fail('AR images must use the installed release'),
+    saved: () => new Response('installed image'),
+  });
+  for (const image of images) {
+    const asset = app.request(image);
+    assert.ok(asset.response, 'Missing from the worker shell: ' + image);
+    assert.equal(await (await asset.response).text(), 'installed image', image);
+  }
+});
+
 test('pinned manifest URLs do not fall back to a different revision', () => {
   const app = worker({saved: () => new Response(catalogue)});
   assert.equal(app.request('catalogue.json?v=old').response, undefined);

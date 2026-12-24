@@ -1,3 +1,6 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
 apply plugin: 'com.android.application'
 
 def visitor = providers.gradleProperty('parkVisitorBuild').isPresent()
@@ -12,10 +15,14 @@ def visitorVersionCode = visitor && visitorVersion != null ? visitorVersion.toIn
 android {
     namespace = "by.animalpark.mapmodule"
     compileSdk = rootProject.ext.compileSdkVersion
+    sourceSets.main.java.srcDir(visitor ? 'src/visitor/java' : 'src/standard/java')
     if (visitor) {
         buildToolsVersion "36.0.0"
-        sourceSets.debug.manifest.srcFile 'src/visitor/AndroidManifest.xml'
-        sourceSets.release.manifest.srcFile 'src/visitor/AndroidManifest.xml'
+        sourceSets.test.java.srcDir 'src/visitorTest/java'
+        [sourceSets.debug, sourceSets.release].each { variant ->
+            variant.manifest.srcFile 'src/visitor/AndroidManifest.xml'
+            variant.res.srcDir 'src/visitor/res'
+        }
     }
     buildFeatures { buildConfig true }
     defaultConfig {
@@ -40,7 +47,18 @@ android {
                 if (credentials.any { !it }) {
                     throw new GradleException('Set the four PARK_GUIDE_ANDROID_* signing variables for the pilot APK')
                 }
-                storeFile file(credentials[0])
+                def releaseStore = file(credentials[0])
+                def keyStore = KeyStore.getInstance(releaseStore, credentials[1].toCharArray())
+                def certificate = keyStore.getCertificate(credentials[2])
+                if (!certificate || !keyStore.isKeyEntry(credentials[2])) {
+                    throw new GradleException('Release signing alias must point to a key with a certificate')
+                }
+                def fingerprint = MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
+                if (fingerprint == 'b5a0ef99df79de0bb9f59090f768cc1ac0613d34d290c70f3ccadf82903b6b4d' ||
+                    certificate.subjectX500Principal.name =~ /(?i)(^|,)CN=Android Debug(,|$)/) {
+                    throw new GradleException('Use a dedicated release key instead of the preview or Android debug signer')
+                }
+                storeFile releaseStore
                 storePassword credentials[1]
                 keyAlias credentials[2]
                 keyPassword credentials[3]
@@ -49,7 +67,11 @@ android {
     }
     buildTypes {
         debug {
-            if (visitor) applicationIdSuffix '.preview'
+            if (visitor) {
+                applicationIdSuffix '.preview'
+                debuggable false
+                jniDebuggable false
+            }
         }
         release {
             minifyEnabled false
@@ -66,6 +88,7 @@ repositories {
 }
 
 dependencies {
+    if (visitor) implementation 'com.google.ar:core:1.58.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

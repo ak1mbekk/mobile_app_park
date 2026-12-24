@@ -15,8 +15,12 @@
   <script src="ar-animals.js" defer></script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M7 12h13"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5.5c4-1.6 7-1 9 1.5 2-2.5 5-3.1 9-1.5v13c-4-1.6-7-1-9 1.5-2-2.5-5-3.1-9-1.5zm9 1.5v13"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 8h18v4H3zm2 4v8h14v-8M12 8v12m0-12c-4 0-5-1.5-4-3 1-1 3-.1 4 3 1-3.1 3-4 4-3 1 1.5 0 3-4 3z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="i-telegram" viewBox="0 0 24 24"><path d="M21 4 3 11l5 2 2 6 3.3-3.5L18 19zM8 13l9-5-7 7"/></symbol><symbol id="i-paw" viewBox="0 0 24 24"><path d="M5.5 16c1.4-3 4.4-5.5 6.5-5.5 2.4 0 5 2.7 6.5 5.5 1.3 2.5-1 4.8-3.67 3.8-1.8-.7-3.8-.7-5.6 0C6.5 20.8 4 18.5 5.5 16Z"/><ellipse cx="4.6" cy="10" rx="1.3" ry="1.8"/><ellipse cx="8.1" cy="5.9" rx="1.3" ry="1.8"/><ellipse cx="12" cy="4.5" rx="1.3" ry="1.8"/><ellipse cx="15.9" cy="5.9" rx="1.3" ry="1.8"/><ellipse cx="19.4" cy="10" rx="1.3" ry="1.8"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M7 12h13"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5.5c4-1.6 7-1 9 1.5 2-2.5 5-3.1 9-1.5v13c-4-1.6-7-1-9 1.5-2-2.5-5-3.1-9-1.5zm9 1.5v13"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 8h18v4H3zm2 4v8h14v-8M12 8v12m0-12c-4 0-5-1.5-4-3 1-1 3-.1 4 3 1-3.1 3-4 4-3 1 1.5 0 3-4 3z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="i-telegram" viewBox="0 0 24 24"><path d="M21 4 3 11l5 2 2 6 3.3-3.5L18 19zM8 13l9-5-7 7"/></symbol><symbol id="i-paw" viewBox="0 0 24 24"><path d="M5.2 17.8C5.2 15.1 9.2 11 12 11s6.8 4.1 6.8 6.8c0 3.8-4.1 1.9-6.8 1.9s-6.8 1.9-6.8-1.9Z"/><ellipse cx="3.1" cy="11.6" rx="1.25" ry="2.15" transform="rotate(-27 3.1 11.6)"/><ellipse cx="7" cy="7.5" rx="1.35" ry="2.65" transform="rotate(-14 7 7.5)"/><ellipse cx="12" cy="5.6" rx="1.4" ry="2.8"/><ellipse cx="17" cy="7.5" rx="1.35" ry="2.65" transform="rotate(14 17 7.5)"/><ellipse cx="20.9" cy="11.6" rx="1.25" ry="2.15" transform="rotate(27 20.9 11.6)"/></symbol></svg>
 <main class="phone" aria-label="AR-животные">
+  <section id="choose" class="view" hidden>
+    <header class="app-bar"><a href="index.html#park" data-guide-back class="icon-button" aria-label="Назад"><svg class="svg" viewBox="0 0 24 24"><use href="#i-back"/></svg></a><h1 tabindex="-1">AR-животные</h1><span class="balance"></span></header>
+    <div id="animal-selector"></div>
+  </section>
     <section id="camera" class="view camera" hidden>
     <div class="camera-body">
       <header class="app-bar"><a href="index.html#park" data-guide-back class="icon-button" aria-label="На главную"><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-back"/></svg></a><h1 tabindex="-1">Енот-полоскун</h1><span class="balance"></span></header>
@@ -25,51 +29,111 @@
           <svg viewBox="0 0 112 108" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path opacity=".5" stroke-dasharray="3 5" d="M25 67h62l18 30H7Z"/><g class="guide-phone"><rect x="36" y="7" width="40" height="74" rx="8" fill="var(--panel)"/><path d="M52 13h8M50 74h12"/><use href="#i-paw" x="44" y="31" width="24" height="24" fill="currentColor" stroke="none"/></g></svg>
         </div>
         <video id="camera-video" autoplay muted playsinline hidden aria-label="Изображение с камеры"></video>
-        <div class="camera-hud">
-          <button type="button" class="camera-toggle" id="camera-toggle">
-            <svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-camera"/></svg>
-            <span id="camera-toggle-label">Без камеры</span>
-          </button>
-        </div>
-        <button type="button" class="placement-target" id="place-animal" aria-label="Коснуться метки, 0 из 2" hidden>
-          <svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-plus"/></svg>
-        </button>
+
+
         <div class="camera-animal" id="camera-animal" hidden>
           <img id="model-poster" src="assets/ar/raccoon-standing.webp" alt="Енот-полоскун">
           <div id="park-model" role="img" aria-label="Енот-полоскун. Проведи по нему, чтобы повернуть." hidden></div>
         </div>
       </div>
       <div class="camera-help">
-        <div id="animal-actions" role="group" aria-label="Действия енота" hidden><button type="button" data-motion="Walk" aria-pressed="false">Идёт</button><button type="button" data-motion="Eat" aria-pressed="false">Ест</button><button type="button" data-motion="Rest" aria-pressed="false">Отдыхает</button></div>
+        <button id="model-retry" type="button" class="secondary" hidden>Повторить загрузку 3D</button>
+        <div id="animal-actions" role="group" aria-label="Действия енота" hidden><button type="button" data-motion="Walk" aria-pressed="false">Гуляет</button><button type="button" data-motion="Eat" aria-pressed="false">Ест</button><button type="button" data-motion="Rest" aria-pressed="false">Спит</button></div>
         <div class="camera-instruction">
           <div class="status-line" id="camera-placement-status" role="status" aria-atomic="true">
             <strong id="camera-title">Включаем камеру…</strong>
-            <span id="camera-count" hidden>1/2</span>
           </div>
           <p class="camera-message" id="camera-message" role="status"></p>
         </div>
         <div class="camera-actions" hidden>
+          <button type="button" class="camera-toggle" id="camera-toggle">
+            <svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-camera"/></svg>
+            <span id="camera-toggle-label">Посмотреть без камеры</span>
+          </button>
           <button type="button" class="secondary" data-view="learn" id="camera-forward">К фактам</button>
-          <button type="button" class="text-button" id="camera-restart" hidden>Поставить заново</button>
+          <button type="button" class="primary" id="place-animal" hidden>Найти пол</button>
         </div>
       </div>
     </div><nav class="subnav guide-ar-tabs" aria-label="AR-животные" style="--tabs-target:0"><span class="slide-tabs-motion" aria-hidden="true"><span class="slide-tabs-cursor"><svg class="slide-tabs-notch" viewBox="0 0 72 24"><path d="M0 0h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4v24H0Z"/><path class="slide-tabs-edge" d="M0 .5h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4"/></svg></span></span><button type="button" data-view="camera" aria-pressed="true" aria-current="page"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-camera"/></svg></span><span>Камера</span></button><button type="button" data-view="learn" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-book"/></svg></span><span>Факты</span></button><button type="button" data-view="quiz" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-check"/></svg></span><span>Тест</span></button></nav>
   </section>
   <section id="learn" class="view study" hidden>
-    <header class="app-bar"><a href="index.html#park" data-guide-back class="icon-button" aria-label="На главную"><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-back"/></svg></a><h1 tabindex="-1">Енот-полоскун</h1><span class="balance"></span></header><div class="progress-wrap"><div class="progress-row"><div class="progress-rail guide-ar-progress" id="progress-rail" role="progressbar" aria-label="Прогресс знакомства с енотом" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><i></i><span data-progress-percent aria-hidden="true">0%</span></div><button type="button" class="progress-icon" data-open-prize aria-label="Награда за тест" aria-haspopup="dialog"><span class="ar-reward-chip" data-reward="2" data-label="Стикер" aria-hidden="true">
-  <svg class="ar-reward-chip__face" viewBox="0 0 30 30" width="30" height="30"><path d="M15.2 4.7a10.5 10.5 0 1 0 .4 21l9.8-9.5a10.6 10.6 0 0 0-10.2-11.5z" fill="var(--ar-reward-fill)"/><path d="M15.6 25.7v-5.1c0-2.2 1.9-4 4.1-4l5.7-.4" fill="var(--ar-reward-accent)"/><path d="M10 15.3c.8-1 1.7-1.4 2.6-.7.9-.7 1.8-.3 2.6.7.7.9.4 2-.4 2.2-.8.2-1.4-.4-2.2-.4s-1.4.6-2.2.4c-.8-.2-1.1-1.3-.4-2.2z" fill="var(--ar-reward-ink)" stroke="none"/><path d="M9.3 12.6v.4m2.1-2.2v.6m2.4-.6v.6m2.1 1.2v.4" stroke-width="1.85"/></svg>
-  <svg class="ar-reward-chip__status" viewBox="0 0 15 15" width="15" height="15">
-  <circle cx="7.5" cy="7.5" r="6.65"/>
-  <path class="ar-reward-chip__lock" d="M5.2 7.2h4.6v3.4H5.2zM6 7.2V5.8a1.5 1.5 0 0 1 3 0v1.4"/>
-  <path class="ar-reward-chip__check" d="m4.7 7.8 1.9 1.8 3.7-3.8"/>
-</svg>
-</span></button></div><p class="progress-label" role="status" aria-atomic="true">Прогресс знакомства</p></div>
-    <div id="reading" class="reading" tabindex="0" aria-label="Факты о еноте"><div class="learn-phase" id="learn-phase"><div class="learn-stage" id="learn-stage"><div id="learn-scroll" class="learn-scroll"><h2>По следам енота</h2><div class="learn-art" id="learn-art" aria-hidden="true"><img class="hero-poster" src="assets/ar/encounter-poster.png" decoding="async" alt=""><canvas aria-hidden="true"></canvas></div></div></div><svg class="opening-track" viewBox="0 0 170 113" aria-hidden="true"><use href="#print" transform="translate(151 15) rotate(212)" x="-9" y="-10" width="18" height="22"/><use href="#print" transform="translate(117 35) rotate(260)" x="-9" y="-10" width="18" height="22"/><use href="#print" transform="translate(91 69) rotate(205)" x="-9" y="-10" width="18" height="22"/><use href="#print" transform="translate(54 79) rotate(249)" x="-9" y="-10" width="18" height="22"/><use href="#print" transform="translate(21 99) rotate(209)" x="-9" y="-10" width="18" height="22"/></svg></div><div class="raccoon-story fact-trail field-book" data-fact-route>
+    <header class="app-bar">
+      <a href="index.html#park" data-guide-back class="icon-button" aria-label="Назад"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg></a>
+      <h1 tabindex="-1">По следам енота</h1>
+      <button type="button" class="icon-button progress-icon" data-open-prize aria-label="О знаке «Следопыт»"><img width="34" height="34" src="assets/ar/tracker-patch.webp" alt=""></button>
+    </header>
+    <div class="progress-wrap">
+      <p class="progress-label" role="status" aria-atomic="true">
+        <span class="print-score">Следы 0 из 4</span>
+        <span class="trail-prints" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg></span>
+      </p>
+    </div>
+    <div id="reading" class="reading" tabindex="0" aria-label="Факты об еноте">
+     <div class="trail-flow">
+      <div class="learn-phase" id="learn-phase">
+        <div class="learn-stage" id="learn-stage">
+          <div id="learn-scroll" class="learn-scroll">
+            <h2>По следам енота</h2>
+            <div class="learn-art" id="learn-art" aria-hidden="true"><img class="hero-poster" src="assets/ar/encounter-poster.png" decoding="async" alt=""><canvas aria-hidden="true"></canvas></div>
+          </div>
+        </div>
+      </div>
+      <div id="trail-body" class="raccoon-story fact-trail field-book" data-fact-route>
+        <section id="trail-invite" aria-labelledby="invite-title">
+          <img class="trail-patch" src="assets/ar/tracker-patch.webp" width="102" height="102" alt="">
+          <h2 id="invite-title" tabindex="-1">Знак «Следопыт»</h2>
+          <p>Читай факты и следи за отпечатками вверху. Как только заполнятся все четыре, откроется тест.</p>
+          <p>За 4 верных ответа в тесте получишь стикерпак и нашивку.</p>
+          <button type="button" id="begin-trail">К первому факту <svg class="svg" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </section>
   <svg class="trail-symbols" width="0" height="0" aria-hidden="true"><symbol id="print" viewBox="0 0 28 34"><path d="M8 15c2-3 9-4 11-2 2 2 2 5 4 8 2 4-2 6-5 6-3 0-5 2-8 1-4-1-6-5-5-7l3-6ZM3 12c-3-6 0-7 2-4l3 5q0 4-3 2ZM8 9C5 1 8 0 10 5l1 5q-1 3-3-1Zm5-1C12-2 16-2 16 6l-.3 4Q13 12 13 8Zm5 1c1-8 5-9 4-4l-1 5q-3 4-3-1Zm4 4c3-7 6-7 5-3l-3 6q-4 2-2-3Z"/></symbol></svg>
-<article class="story-topic" id="fact-hands" data-field="tracks" aria-labelledby="fact-hands-title"><div class="trail-entry"><div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-tracks.webp" width="900" height="600" alt="Енот исследует пальцами кору поваленного дерева."></figure><button type="button" class="spot" style="--x:51%;--y:78%" data-x="35" data-y="73" aria-pressed="false" aria-controls="fact-hands-lens" aria-label="Рассмотри лапу"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><svg class="paper-edge" viewBox="0 0 390 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 17 Q55 -1 109 7 C195 22 230 26 301 15 C338 8 360 4 390 6V30H0Z"/></svg></div><div class="trail-copy"><h3 id="fact-hands-title" tabindex="-1">Почти как ладошка</h3></div></div><div class="trail-core" id="fact-hands-core" data-fact-core><p>На передней лапе енота <strong>пять длинных пальцев</strong>. Они расходятся веером. Поэтому на мокром песке остаётся след, похожий на твою ладонь.</p><div class="lens-note" id="fact-hands-lens" role="status" hidden><p hidden>Пальцы двигаются по отдельности. Ими удобно доставать мелкие кусочки пищи из трещин в коре.</p></div></div><div class="trail-actions"><button type="button" data-fact-more="fact-hands" aria-label="Узнать больше. Почти как ладошка" class="story-more"><span>Узнать больше</span><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button><span class="trail-found" aria-label="След отмечен"><svg viewBox="0 0 28 34" aria-hidden="true"><use href="#print"/></svg></span></div></article>
-<article class="story-topic" id="fact-water" data-field="water" aria-labelledby="fact-water-title"><svg class="trail-waypoint" viewBox="0 0 312 76" aria-hidden="true"><path d="M12 30 C83 103 104 -2 179 28 S256 40 300 9"/><use href="#print" transform="translate(32 33) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:0"/><use href="#print" transform="translate(82 59) rotate(84)" x="-9" y="-10" width="18" height="21" style="--step:1"/><use href="#print" transform="translate(129 20) rotate(73)" x="-9" y="-10" width="18" height="21" style="--step:2"/><use href="#print" transform="translate(184 39) rotate(118)" x="-9" y="-10" width="18" height="21" style="--step:3"/><use href="#print" transform="translate(233 30) rotate(96)" x="-9" y="-10" width="18" height="21" style="--step:4"/><use href="#print" transform="translate(282 26) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:5"/></svg><div class="trail-entry"><div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-water.webp" width="900" height="600" alt="Енот опускает переднюю лапу в мелкий ручей."></figure><button type="button" class="spot" style="--x:79%;--y:70%" data-x="61" data-y="78" aria-pressed="false" aria-controls="fact-water-lens" aria-label="Загляни в ручей"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><svg class="paper-edge" viewBox="0 0 390 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 17 Q55 -1 109 7 C195 22 230 26 301 15 C338 8 360 4 390 6V30H0Z"/></svg></div><div class="trail-copy"><h3 id="fact-water-title" tabindex="-1">Зачем он лезет в воду?</h3></div></div><div class="trail-core" id="fact-water-core" data-fact-core><p>Под камнем прячется рак. Как найти его, если вода мутная? Енот перебирает камешки и ищет добычу <strong>на ощупь</strong>.</p><div class="lens-note" id="fact-water-lens" role="status" hidden><p hidden>Посмотри, как расходятся круги. Со стороны кажется, что енот что-то полощет. Так он может обследовать дно.</p></div></div><div class="trail-actions"><button type="button" data-fact-more="fact-water" aria-label="Узнать больше. Зачем он лезет в воду?" class="story-more"><span>Узнать больше</span><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button><span class="trail-found" aria-label="След отмечен"><svg viewBox="0 0 28 34" aria-hidden="true"><use href="#print"/></svg></span></div></article>
-<article class="story-topic" id="fact-tail" data-field="markings" aria-labelledby="fact-tail-title"><svg class="trail-waypoint" viewBox="0 0 312 76" aria-hidden="true"><path d="M12 30 C83 103 104 -2 179 28 S256 40 300 9"/><use href="#print" transform="translate(32 33) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:0"/><use href="#print" transform="translate(82 59) rotate(84)" x="-9" y="-10" width="18" height="21" style="--step:1"/><use href="#print" transform="translate(129 20) rotate(73)" x="-9" y="-10" width="18" height="21" style="--step:2"/><use href="#print" transform="translate(184 39) rotate(118)" x="-9" y="-10" width="18" height="21" style="--step:3"/><use href="#print" transform="translate(233 30) rotate(96)" x="-9" y="-10" width="18" height="21" style="--step:4"/><use href="#print" transform="translate(282 26) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:5"/></svg><div class="trail-entry"><div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-mask.webp" width="900" height="600" alt="У дерева стоит енот с тёмной маской и полосатым хвостом."></figure><button type="button" class="spot" style="--x:41%;--y:23%" data-x="24" data-y="35" aria-pressed="false" aria-controls="fact-tail-lens" aria-label="Маска"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><button type="button" class="spot" style="--x:83%;--y:45%" data-x="78" data-y="66" aria-pressed="false" aria-controls="fact-tail-lens" aria-label="Хвост"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><svg class="paper-edge" viewBox="0 0 390 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 17 Q55 -1 109 7 C195 22 230 26 301 15 C338 8 360 4 390 6V30H0Z"/></svg></div><div class="trail-copy"><h3 id="fact-tail-title" tabindex="-1">Две особые приметы</h3></div></div><div class="trail-core" id="fact-tail-core" data-fact-core><p>На мордочке енота видна <strong>тёмная маска</strong>, а на хвосте чередуются светлые и тёмные кольца. Узнаешь его, даже если он повернётся спиной?</p><div class="lens-note" id="fact-tail-lens" role="status" hidden><p hidden>Полосы тёмной шерсти проходят через глаза, а над ними видна светлая кайма.</p><p hidden>Кажется, будто на хвост надели кольца. Посмотри, как тёмные полосы огибают его со всех сторон.</p></div></div><div class="trail-actions"><button type="button" data-fact-more="fact-tail" aria-label="Узнать больше. Две особые приметы" class="story-more"><span>Узнать больше</span><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button><span class="trail-found" aria-label="След отмечен"><svg viewBox="0 0 28 34" aria-hidden="true"><use href="#print"/></svg></span></div></article>
-<article class="story-topic" id="fact-food" data-field="diet" aria-labelledby="fact-food-title"><svg class="trail-waypoint" viewBox="0 0 312 76" aria-hidden="true"><path d="M12 30 C83 103 104 -2 179 28 S256 40 300 9"/><use href="#print" transform="translate(32 33) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:0"/><use href="#print" transform="translate(82 59) rotate(84)" x="-9" y="-10" width="18" height="21" style="--step:1"/><use href="#print" transform="translate(129 20) rotate(73)" x="-9" y="-10" width="18" height="21" style="--step:2"/><use href="#print" transform="translate(184 39) rotate(118)" x="-9" y="-10" width="18" height="21" style="--step:3"/><use href="#print" transform="translate(233 30) rotate(96)" x="-9" y="-10" width="18" height="21" style="--step:4"/><use href="#print" transform="translate(282 26) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:5"/></svg><div class="trail-entry"><div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-food.webp" width="900" height="600" alt="Енот у куста ежевики на лесной подстилке."></figure><button type="button" class="spot" style="--x:87%;--y:58%" data-x="79" data-y="37" aria-pressed="false" aria-controls="fact-food-lens" aria-label="Найди ежевику"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><svg class="paper-edge" viewBox="0 0 390 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 17 Q55 -1 109 7 C195 22 230 26 301 15 C338 8 360 4 390 6V30H0Z"/></svg></div><div class="trail-copy"><h3 id="fact-food-title" tabindex="-1">Что сегодня на ужин?</h3></div></div><div class="trail-core" id="fact-food-core" data-fact-core><p>Под кустом лежат спелые ягоды, а в ручье есть раки. Енот ест и то и другое. Животных с таким разнообразным меню называют <strong>всеядными</strong>.</p><div class="lens-note" id="fact-food-lens" role="status" hidden><p hidden>На одной ветке видны и красные, и почти чёрные ягоды. К осени еноты часто лакомятся спелыми плодами.</p></div></div><div class="trail-actions"><button type="button" data-fact-more="fact-food" aria-label="Узнать больше. Что сегодня на ужин?" class="story-more"><span>Узнать больше</span><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button><span class="trail-found" aria-label="След отмечен"><svg viewBox="0 0 28 34" aria-hidden="true"><use href="#print"/></svg></span></div></article>
+        <article class="story-topic" id="fact-hands" aria-labelledby="fact-hands-title">
+          <div class="trail-entry">
+            <div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-tracks.webp" width="900" height="600" alt="Енот исследует пальцами кору поваленного дерева."></figure></div>
+            <div class="trail-copy"><h3 id="fact-hands-title" tabindex="-1">Чья это ладошка?</h3></div>
+          </div>
+          <div class="trail-core" id="fact-hands-core" data-fact-core><p>На передней лапе енота <strong>пять длинных пальцев</strong>. На влажной земле они оставляют след, похожий на маленькую ладонь.</p></div>
+          <div class="trail-actions">
+            <button type="button" data-fact-more="fact-hands" aria-label="Узнать больше. Чья это ладошка?" class="story-more"><span>Узнать больше</span></button>
+            <span class="fact-stamp" aria-hidden="true"><svg class="svg" viewBox="0 0 24 24"><use href="#i-check"/></svg>След найден</span>
+          </div>
+        </article>
+        <article class="story-topic" id="fact-water" aria-labelledby="fact-water-title">
+          <svg class="trail-waypoint" viewBox="0 0 312 76" aria-hidden="true"><path d="M12 30 C83 103 104 -2 179 28 S256 40 300 9"/><use href="#print" transform="translate(32 33) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:0"/><use href="#print" transform="translate(82 59) rotate(84)" x="-9" y="-10" width="18" height="21" style="--step:1"/><use href="#print" transform="translate(129 20) rotate(73)" x="-9" y="-10" width="18" height="21" style="--step:2"/><use href="#print" transform="translate(184 39) rotate(118)" x="-9" y="-10" width="18" height="21" style="--step:3"/><use href="#print" transform="translate(233 30) rotate(96)" x="-9" y="-10" width="18" height="21" style="--step:4"/><use href="#print" transform="translate(282 26) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:5"/></svg>
+          <div class="trail-entry">
+            <div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-water.webp" width="900" height="600" alt="Енот опускает переднюю лапу в мелкий ручей."></figure></div>
+            <div class="trail-copy"><h3 id="fact-water-title" tabindex="-1">Что он ищет под водой?</h3></div>
+          </div>
+          <div class="trail-core" id="fact-water-core" data-fact-core><p>Енот шарит лапами между камнями в поисках раков и моллюсков. Даже в мутной воде его выручает <strong>осязание</strong>.</p></div>
+          <div class="trail-actions">
+            <button type="button" data-fact-more="fact-water" aria-label="Узнать больше. Что он ищет под водой?" class="story-more"><span>Узнать больше</span></button>
+            <span class="fact-stamp" aria-hidden="true"><svg class="svg" viewBox="0 0 24 24"><use href="#i-check"/></svg>След найден</span>
+          </div>
+        </article>
+        <article class="story-topic" id="fact-tail" aria-labelledby="fact-tail-title">
+          <svg class="trail-waypoint" viewBox="0 0 312 76" aria-hidden="true"><path d="M12 30 C83 103 104 -2 179 28 S256 40 300 9"/><use href="#print" transform="translate(32 33) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:0"/><use href="#print" transform="translate(82 59) rotate(84)" x="-9" y="-10" width="18" height="21" style="--step:1"/><use href="#print" transform="translate(129 20) rotate(73)" x="-9" y="-10" width="18" height="21" style="--step:2"/><use href="#print" transform="translate(184 39) rotate(118)" x="-9" y="-10" width="18" height="21" style="--step:3"/><use href="#print" transform="translate(233 30) rotate(96)" x="-9" y="-10" width="18" height="21" style="--step:4"/><use href="#print" transform="translate(282 26) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:5"/></svg>
+          <div class="trail-entry">
+            <div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-mask.webp" width="900" height="600" alt="У дерева стоит енот с тёмной маской и полосатым хвостом."></figure></div>
+            <div class="trail-copy"><h3 id="fact-tail-title" tabindex="-1">Узнаешь его в темноте?</h3></div>
+          </div>
+          <div class="trail-core" id="fact-tail-core" data-fact-core><p>Присмотрись к мордочке и хвосту. Енота выдают тёмная <strong>маска вокруг глаз</strong> и чередующиеся светлые и тёмные <strong>кольца на хвосте</strong>.</p></div>
+          <div class="trail-actions">
+            <button type="button" data-fact-more="fact-tail" aria-label="Узнать больше. Узнаешь его в темноте?" class="story-more"><span>Узнать больше</span></button>
+            <span class="fact-stamp" aria-hidden="true"><svg class="svg" viewBox="0 0 24 24"><use href="#i-check"/></svg>След найден</span>
+          </div>
+        </article>
+        <article class="story-topic" id="fact-food" aria-labelledby="fact-food-title">
+          <svg class="trail-waypoint" viewBox="0 0 312 76" aria-hidden="true"><path d="M12 30 C83 103 104 -2 179 28 S256 40 300 9"/><use href="#print" transform="translate(32 33) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:0"/><use href="#print" transform="translate(82 59) rotate(84)" x="-9" y="-10" width="18" height="21" style="--step:1"/><use href="#print" transform="translate(129 20) rotate(73)" x="-9" y="-10" width="18" height="21" style="--step:2"/><use href="#print" transform="translate(184 39) rotate(118)" x="-9" y="-10" width="18" height="21" style="--step:3"/><use href="#print" transform="translate(233 30) rotate(96)" x="-9" y="-10" width="18" height="21" style="--step:4"/><use href="#print" transform="translate(282 26) rotate(59)" x="-9" y="-10" width="18" height="21" style="--step:5"/></svg>
+          <div class="trail-entry">
+            <div class="habitat"><figure data-article-scroll><img src="assets/ar/raccoon-food.webp" width="900" height="600" alt="Енот у куста ежевики на лесной подстилке."></figure></div>
+            <div class="trail-copy"><h3 id="fact-food-title" tabindex="-1">Что сегодня на ужин?</h3></div>
+          </div>
+          <div class="trail-core" id="fact-food-core" data-fact-core><p>Спелые ягоды с куста или рак из ручья? Еноту подходит и то и другое, ведь он <strong>всеяден</strong>.</p></div>
+          <div class="trail-actions">
+            <button type="button" data-fact-more="fact-food" aria-label="Узнать больше. Что сегодня на ужин?" class="story-more"><span>Узнать больше</span></button>
+            <span class="fact-stamp" aria-hidden="true"><svg class="svg" viewBox="0 0 24 24"><use href="#i-check"/></svg>След найден</span>
+          </div>
+        </article>
 <div class="study-end" id="study-end">
   <strong id="study-end-title">Тест в конце тропы</strong>
   <p id="study-end-copy">Прочитай четыре факта, чтобы открыть тест.</p>
@@ -77,19 +141,22 @@
   <button id="start-quiz" class="primary" type="button" data-view="quiz" hidden disabled>Начать тест</button>
   <button id="start-over" type="button" class="text-button" hidden>Начать заново</button>
 </div></div>
+     </div>
     </div><nav class="subnav guide-ar-tabs" aria-label="AR-животные" style="--tabs-target:1"><span class="slide-tabs-motion" aria-hidden="true"><span class="slide-tabs-cursor"><svg class="slide-tabs-notch" viewBox="0 0 72 24"><path d="M0 0h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4v24H0Z"/><path class="slide-tabs-edge" d="M0 .5h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4"/></svg></span></span><button type="button" data-view="camera" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-camera"/></svg></span><span>Камера</span></button><button type="button" data-view="learn" aria-pressed="true" aria-current="page"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-book"/></svg></span><span>Факты</span></button><button type="button" data-view="quiz" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-check"/></svg></span><span>Тест</span></button></nav>
   </section>
   
   <section id="fact-detail" class="view chapter-view" aria-labelledby="fact-detail-title" hidden>
-    <header class="app-bar"><span class="chapter-app-title">Енот-полоскун</span></header>
-    <div class="progress-wrap"><div class="progress-row"><div class="progress-rail guide-ar-progress" role="progressbar" aria-label="Прогресс знакомства с енотом" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><i></i><span data-progress-percent aria-hidden="true">0%</span></div><button type="button" class="progress-icon" data-open-prize aria-label="Награда за тест" aria-haspopup="dialog"><span class="ar-reward-chip" data-reward="2" data-label="Стикер" aria-hidden="true">
-  <svg class="ar-reward-chip__face" viewBox="0 0 30 30" width="30" height="30"><path d="M15.2 4.7a10.5 10.5 0 1 0 .4 21l9.8-9.5a10.6 10.6 0 0 0-10.2-11.5z" fill="var(--ar-reward-fill)"/><path d="M15.6 25.7v-5.1c0-2.2 1.9-4 4.1-4l5.7-.4" fill="var(--ar-reward-accent)"/><path d="M10 15.3c.8-1 1.7-1.4 2.6-.7.9-.7 1.8-.3 2.6.7.7.9.4 2-.4 2.2-.8.2-1.4-.4-2.2-.4s-1.4.6-2.2.4c-.8-.2-1.1-1.3-.4-2.2z" fill="var(--ar-reward-ink)" stroke="none"/><path d="M9.3 12.6v.4m2.1-2.2v.6m2.4-.6v.6m2.1 1.2v.4" stroke-width="1.85"/></svg>
-  <svg class="ar-reward-chip__status" viewBox="0 0 15 15" width="15" height="15">
-  <circle cx="7.5" cy="7.5" r="6.65"/>
-  <path class="ar-reward-chip__lock" d="M5.2 7.2h4.6v3.4H5.2zM6 7.2V5.8a1.5 1.5 0 0 1 3 0v1.4"/>
-  <path class="ar-reward-chip__check" d="m4.7 7.8 1.9 1.8 3.7-3.8"/>
-</svg>
-</span></button></div><p class="progress-label" role="status" aria-atomic="true">Прогресс знакомства</p></div>
+    <header class="app-bar">
+      <a href="index.html#park" data-guide-back class="icon-button" aria-label="Назад"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg></a>
+      <h1 tabindex="-1">По следам енота</h1>
+      <button type="button" class="icon-button progress-icon" data-open-prize aria-label="О знаке «Следопыт»"><img width="34" height="34" src="assets/ar/tracker-patch.webp" alt=""></button>
+    </header>
+    <div class="progress-wrap">
+      <p class="progress-label" role="status" aria-atomic="true">
+        <span class="print-score">Следы 0 из 4</span>
+        <span class="trail-prints" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg><svg viewBox="0 0 24 24"><use href="#i-paw"/><use class="inked" href="#i-paw"/></svg></span>
+      </p>
+    </div>
     <div class="chapter-content" id="detail-content">
       <article id="detail-article">
         <button id="detail-back" type="button" aria-label="К фактам">
@@ -108,16 +175,17 @@
   </section>
 
   <section id="quiz" class="view study" hidden>
-    <header class="app-bar"><a href="index.html#park" data-guide-back class="icon-button" aria-label="На главную"><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-back"/></svg></a><h1 tabindex="-1">Енот-полоскун</h1><span class="balance"></span></header>
+    <header class="app-bar">
+      <a href="index.html#park" data-guide-back class="icon-button" aria-label="Назад"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg></a>
+      <h1 tabindex="-1">По следам енота</h1>
+      <span class="balance"></span>
+    </header>
     <div class="quiz-content" id="quiz-content">
       <div class="question-stack">
         <form id="quiz-form">
-          <div class="quiz-strip">
+<div class="quiz-strip">
             <div class="quiz-steps" id="quiz-steps" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-            <a class="icon-button quiz-close" href="index.html#park" data-guide-back aria-label="Закрыть тест и сохранить ответы">
-              <svg class="svg" aria-hidden="true"><use href="#i-close"/></svg>
-            </a>
-          </div>
+</div>
           <div class="quiz-scroll" id="quiz-scroll">
             <header class="quiz-head">
               <p class="meta" id="question-number"></p>
@@ -133,16 +201,31 @@
         </form>
       </div>
     </div>
-    <div class="locked-copy" id="quiz-locked" hidden><h2>Сначала узнай о еноте</h2><p>Прочитай четыре факта. Следы отметятся сами.</p><button class="primary" type="button" data-view="learn">К фактам</button></div>
+      <div class="locked-copy" id="quiz-locked" hidden>
+        <img id="next-fact-photo" alt="" width="900" height="600" decoding="async">
+        <h2>Сначала узнай об еноте</h2>
+        <p id="next-fact-copy">Прочитай четыре факта. Следы отметятся сами.</p>
+        <button class="primary" type="button" data-view="learn">К фактам</button>
+      </div>
     <nav class="subnav guide-ar-tabs" aria-label="AR-животные" style="--tabs-target:2"><span class="slide-tabs-motion" aria-hidden="true"><span class="slide-tabs-cursor"><svg class="slide-tabs-notch" viewBox="0 0 72 24"><path d="M0 0h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4v24H0Z"/><path class="slide-tabs-edge" d="M0 .5h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4"/></svg></span></span><button type="button" data-view="camera" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-camera"/></svg></span><span>Камера</span></button><button type="button" data-view="learn" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-book"/></svg></span><span>Факты</span></button><button type="button" data-view="quiz" aria-pressed="true" aria-current="page"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-check"/></svg></span><span>Тест</span></button></nav>
   </section>
   <section id="result" class="view study" hidden>
-    <header class="app-bar"><a href="index.html#park" data-guide-back class="icon-button" aria-label="На главную"><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-back"/></svg></a><h1 tabindex="-1">Енот-полоскун</h1><span class="balance"></span></header>
+    <header class="app-bar">
+      <a href="index.html#park" data-guide-back class="icon-button" aria-label="Назад"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg></a>
+      <h1 tabindex="-1">По следам енота</h1>
+      <span class="balance"></span>
+    </header>
     <div class="result">
       <header class="quiz-result-summary">
+        <div class="retry-portrait" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><use href="#i-paw"/></svg>
+          <svg viewBox="0 0 24 24"><use href="#i-paw"/></svg>
+        </div>
         <p class="quiz-score" id="quiz-score"></p>
         <h2 id="result-title" tabindex="-1" aria-describedby="quiz-score result-body"></h2>
-        <p id="result-body"></p>
+        <p id="result-body" aria-live="polite"></p>
+        <button type="button" class="secondary" id="retry-save" hidden>Сохранить знак ещё раз</button>
+        <button type="button" id="toggle-review" aria-controls="quiz-review" aria-expanded="false" hidden>Посмотреть разбор</button>
       </header>
       <section class="quiz-review" id="quiz-review" aria-label="Разбор ответов" hidden>
         <ol id="quiz-review-items"></ol>
@@ -154,35 +237,48 @@
       </div>
     </div><nav class="subnav guide-ar-tabs" aria-label="AR-животные" style="--tabs-target:2"><span class="slide-tabs-motion" aria-hidden="true"><span class="slide-tabs-cursor"><svg class="slide-tabs-notch" viewBox="0 0 72 24"><path d="M0 0h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4v24H0Z"/><path class="slide-tabs-edge" d="M0 .5h4c10 0 11 7 15 14 5 9 11 10 17 10s12-1 17-10c4-7 5-14 15-14h4"/></svg></span></span><button type="button" data-view="camera" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-camera"/></svg></span><span>Камера</span></button><button type="button" data-view="learn" aria-pressed="false"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-book"/></svg></span><span>Факты</span></button><button type="button" data-view="quiz" aria-pressed="true" aria-current="page"><span class="slide-tabs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" class="svg"><use href="#i-check"/></svg></span><span>Тест</span></button></nav>
   </section>
-  <dialog class="gift-dialog" id="reward-intro" aria-labelledby="gift-intro-title" aria-describedby="gift-intro-copy">
-    <button type="button" class="icon-button dialog-x" id="close-intro" aria-label="Закрыть"><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-close"/></svg></button><div class="invite-art" aria-hidden="true"><img src="assets/park-search-raccoon-winter.webp" alt=""><span><svg class="svg" viewBox="0 0 24 24"><use href="#i-gift"/></svg></span></div>
-    <div class="gift-copy"><h2 id="gift-intro-title">Пройди тест и получи подарок</h2>
-    <p id="gift-intro-copy">Собери четыре следа и ответь на вопросы, чтобы получить знак «Следопыт». Следы отмечаются сами, пока ты читаешь.</p>
-    <button class="primary" id="dismiss-reward" type="button" autofocus>По следам енота</button></div>
-  </dialog>
-  <dialog class="gift-dialog" id="prize-dialog" aria-labelledby="prize-title" aria-describedby="prize-copy">
-    <button type="button" class="icon-button dialog-x" id="close-prize" aria-label="Закрыть подарок">
-      <svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-close"/></svg>
-    </button>
-    <div id="gift-reveal"></div>
-    <div class="prize-message" aria-live="polite" aria-atomic="true">
-      <h2 id="prize-title">Подарок твой!</h2>
-      <p id="prize-copy">Коснись коробки, чтобы открыть её.</p>
+  <dialog id="prize-dialog" aria-labelledby="prize-title">
+    <div class="award-page">
+      <button type="button" class="icon-button dialog-x" id="close-prize" aria-label="Закрыть награду"><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <section data-stage="box" hidden>
+        <h2 id="box-title">Подарок твой!</h2>
+        <p>Все четыре ответа верны.</p>
+        <div id="gift-reveal"></div>
+        <button type="button" class="primary" id="open-box">Открыть подарок</button>
+      </section>
+      <section data-stage="stickers" hidden>
+        <h2 id="stickers-title">Твой стикерпак</h2>
+        <p id="pack-note" role="status" aria-live="polite">Нажми на стикер, чтобы сохранить его.</p>
+        <div class="sticker-print"></div>
+        <a class="telegram-link" id="telegram-link" target="_blank" rel="noopener noreferrer" hidden><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-telegram"/></svg>Забрать в Telegram</a>
+        <button type="button" class="primary" id="show-patch">Открыть нашивку <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </section>
+      <section data-stage="patch" hidden>
+      <p id="prize-kicker">Тропа пройдена</p>
+      <div class="award-art">
+        <svg class="stitched-path" viewBox="0 0 360 260" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M350 -14C388 90 231 -8 251 89S-35 133 15 207Q26 227 3 248M370 178C334 152 357 236 302 233Q267 234 278 270"/></svg>
+        <img class="tracker-patch" src="assets/ar/tracker-patch.webp" width="360" height="360" alt="Вышитая нашивка с отпечатком лапы енота">
+      </div>
+      <h2 id="prize-title">Следопыт</h2>
+      <div class="trail-prints" aria-hidden="true"><svg class="marked" viewBox="0 0 24 24"><use href="#i-paw"/></svg><svg class="marked" viewBox="0 0 24 24"><use href="#i-paw"/></svg><svg class="marked" viewBox="0 0 24 24"><use href="#i-paw"/></svg><svg class="marked" viewBox="0 0 24 24"><use href="#i-paw"/></svg></div>
+      <p id="prize-copy" aria-live="polite">Знак за прохождение теста.</p>
+        <button type="button" class="primary" id="prize-done">К результату</button>
+        <button type="button" class="text-button" id="show-stickers">К стикерам</button>
+      </section>
     </div>
-    <a class="telegram-link" id="telegram-link" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><use href="#i-telegram"/></svg>Забрать в Telegram</a>
-    <button type="button" class="primary" id="prize-done">Открыть подарок</button>
-  </dialog>
-  <dialog class="trail-complete" id="trail-complete" aria-labelledby="trail-complete-title">
-    <button class="trail-dismiss" id="trail-dismiss" type="button" aria-label="Закрыть">
-      <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-    </button>
-    <div class="trail-complete-mark" aria-hidden="true">
-      <svg class="svg" viewBox="0 0 28 28"><path d="m7 14 5 5L22 9"/></svg>
-    </div>
-    <h2 id="trail-complete-title">Все следы отмечены</h2>
-    <p>Проверь, что запомнил о еноте.</p>
-    <button type="button" id="trail-continue" class="primary" autofocus>К тесту</button>
   </dialog>
 </main>
+  <div id="floor-controls" hidden>
+    <div class="floor-toolbar">
+      <button id="floor-close" type="button">Закрыть AR</button>
+      <button id="floor-restart" type="button" hidden>Поставить заново</button>
+      <button id="floor-facts" type="button" hidden>К фактам <svg viewBox="0 0 24 24" class="svg" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+    </div>
+    <p id="floor-status" role="status"></p>
+    <button id="floor-confirm" type="button" hidden>Да, это пол</button>
+    <button id="floor-manual" type="button" hidden>Поставить вручную</button>
+    <button id="floor-help" type="button" hidden aria-label="Как перемещать животное в кадре">Ручной режим · ?</button>
+    <div id="floor-actions" role="group" aria-label="Действия енота" hidden><button type="button" data-motion="Walk" aria-pressed="false">Гуляет</button><button type="button" data-motion="Eat" aria-pressed="false">Ест</button><button type="button" data-motion="Rest" aria-pressed="false">Спит</button></div>
+  </div>
 </body>
 </html>

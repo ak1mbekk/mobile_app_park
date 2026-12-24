@@ -62,7 +62,7 @@ const output=process.argv[3]||path.join(__dirname,'../artifacts/catalog-editoria
       await description.waitFor();
       assert.equal(await page.locator('#species-name').textContent(),'Енот-полоскун');
       assert.equal(await page.locator('#species-place span').textContent(),'Показать зону');
-      assert.equal(await page.locator('#species-ar').getAttribute('href'),'ar-animals.html');
+      assert.equal(await page.locator('#species-ar').getAttribute('href'),'ar-animals.html?selected=raccoon');
       for (const id of ['species-location','species-place','species-ar']) {
         assert.ok(await page.locator('#'+id).isVisible());
         assert.ok(await description.evaluate((element,id)=>element.compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_PRECEDING,id));

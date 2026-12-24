@@ -1,0 +1,3 @@
+# Preserve upstream bytes across Windows and POSIX checkouts for archive verification.
+maplibre-gl.js -text
+maplibre-gl.css -text

@@ -15,8 +15,16 @@
   const groupOrder = ['Млекопитающие','Птицы','Другие'];
   const groupLabels = {'Все':'Все виды','Другие':'Другие виды'};
   const featuredSlugs = ['evropeyskaya-lan','enot-poloskun','filin','kapibara','karakal','zubr','koshachiy-lemur','edipov-tamarin'];
-  const arSlug = 'enot-poloskun';
-  const arName = 'Енот-полоскун';
+  const raccoonName = 'Енот-полоскун';
+  function setEncounterLink(id, slug) {
+    const link = document.getElementById(id);
+    const encounter = window.parkGuide.arEncounter(slug);
+    link.hidden = !encounter;
+    if (!encounter) return;
+    link.href = encounter.href;
+    link.querySelector('span').textContent = encounter.label;
+  }
+  setEncounterLink('capybara-ar', 'kapibara');
   const groupOfCategory = new Map([
     ...['Млекопитающие','Парнокопытные','Парнокопытное','Приматы','Грызуны','Хищные'].map(name=>[name,'Млекопитающие']),
     ...['Другие птицы','Хищные птицы','Экзотические птицы'].map(name=>[name,'Птицы'])
@@ -151,8 +159,7 @@
   function detail(loading = false) {
     const entry = detailEntry();
     const photo = document.getElementById('species-photo');
-    const encounter = document.getElementById('species-ar');
-    if (encounter) encounter.hidden = entry?.slug !== arSlug;
+    setEncounterLink('species-ar', entry?.slug);
     document.getElementById('species-name').textContent = entry?.name || (loading ? 'Загружаем карточку…' : 'Карточка недоступна');
     if (entry) document.title = entry.name + ' · Парк животных';
     document.getElementById('species-group').textContent = entry?.category || '';
@@ -318,8 +325,8 @@
     indexLocations();
     for (const entry of data) {
       // Some park exports title-case the second half of a hyphenated species.
-      const sameSpecies = entry.slug === arSlug && normalize(entry.name) === normalize(arName);
-      bySlug.set(entry.slug, sameSpecies ? {...entry, name:arName} : entry);
+      const sameSpecies = entry.slug === 'enot-poloskun' && normalize(entry.name) === normalize(raccoonName);
+      bySlug.set(entry.slug, sameSpecies ? {...entry, name:raccoonName} : entry);
     }
     const rest = [...bySlug.values()].filter(entry => !featuredSlugs.includes(entry.slug))
       .sort((a,b) => a.name.localeCompare(b.name,'ru'));

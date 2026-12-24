@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
-import {dirname, join, relative, resolve, sep} from 'node:path';
+import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -45,15 +45,25 @@ function previewSigning(versionCode) {
   return {keyStore: resolve(keyStore), keyAlias};
 }
 
-function telegramPack() {
-  const url = process.env.PARK_VISITOR_TELEGRAM_PACK_URL;
+function telegramPack(key) {
+  const url = process.env[key];
   assert(url === undefined || (url === url.trim() && /^https:\/\/t\.me\/addstickers\/[A-Za-z0-9_]+\/?$/.test(url)),
-    'PARK_VISITOR_TELEGRAM_PACK_URL must be an https://t.me/addstickers/ link');
+    key + ' must be an https://t.me/addstickers/ link');
   return url;
 }
 
 const config = visitorConfig();
-const telegramPackUrl = telegramPack();
+if (release) {
+  const keyStore = process.env.PARK_GUIDE_ANDROID_KEYSTORE;
+  assert(keyStore && isAbsolute(keyStore), 'Set PARK_GUIDE_ANDROID_KEYSTORE to an absolute path outside the repository');
+  const path = relative(realpathSync(root), realpathSync(keyStore));
+  assert(isAbsolute(path) || path.startsWith('..' + sep), 'Use a release keystore outside the repository');
+}
+const telegramPacks = {
+  'data-telegram-pack': telegramPack('PARK_VISITOR_TELEGRAM_PACK_URL'),
+  'data-caracal-telegram-pack': telegramPack('PARK_VISITOR_CARACAL_TELEGRAM_PACK_URL'),
+  'data-capybara-telegram-pack': telegramPack('PARK_VISITOR_CAPYBARA_TELEGRAM_PACK_URL'),
+};
 const signIn = process.env.PARK_GUIDE_TICKET_SIGN_IN_URL?.trim();
 const tickets = process.env.PARK_GUIDE_MY_TICKETS_URL?.trim();
 if (signIn || tickets) {
@@ -102,9 +112,10 @@ function stageArAssets() {
     writeFileSync(join(web, 'demo', name), bytes);
     return name;
   });
-  if (telegramPackUrl) {
-    assert(/<body\b/.test(html) && !/\bdata-telegram-pack\s*=/.test(html), 'AR reward expects an unconfigured body');
-    html = html.replace(/<body\b/, `<body data-telegram-pack="${telegramPackUrl}"`);
+  for (const [attribute, url] of Object.entries(telegramPacks)) {
+    if (!url) continue;
+    assert(/<body\b/.test(html) && !html.includes(attribute+'='), 'Duplicate or missing reward configuration');
+    html = html.replace(/<body\b/, `<body ${attribute}="${url}"`);
   }
   writeFileSync(arPage, html);
   const template = readFileSync(worker, 'utf8');
@@ -114,6 +125,10 @@ function stageArAssets() {
 }
 
 stageArAssets();
+if (target !== 'web') {
+  const {stageVisitorFur} = await import('./stage-visitor-fur.mjs');
+  await stageVisitorFur(root, join(web, 'demo'));
+}
 const policy = readFileSync(join(root, 'server', 'src', 'visitor-csp.txt'), 'utf8').trim();
 const nativePolicy = config.origin ? policy.replace("connect-src 'self'", "connect-src 'self' " + config.origin) : policy;
 for (const page of ['index.html', 'map.html', 'ar-animals.html']) {
@@ -121,7 +136,11 @@ for (const page of ['index.html', 'map.html', 'ar-animals.html']) {
   const html = readFileSync(path, 'utf8');
   const charset = '<meta charset="utf-8">';
   assert(html.includes(charset), 'Missing charset in ' + page);
-  writeFileSync(path, html.replace(charset, `${charset}\n<meta http-equiv="Content-Security-Policy" content="${nativePolicy}">`));
+  // Permit compiling the bundled Rust bytes only on the encounter page.
+  // Keep JavaScript eval disabled and the other pages unchanged.
+  const pagePolicy = page === 'ar-animals.html'
+    ? nativePolicy.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';") : nativePolicy;
+  writeFileSync(path, html.replace(charset, `${charset}\n<meta http-equiv="Content-Security-Policy" content="${pagePolicy}">`));
 }
 writeFileSync(join(web, 'demo', 'guide-config.js'), `window.parkGuideConfig = Object.freeze(${JSON.stringify(config)});\n`);
 writeFileSync(join(web, 'index.html'), `<!doctype html>
@@ -160,7 +179,7 @@ function prepareNative() {
   writeFileSync(join(stage, 'capacitor.config.json'), JSON.stringify({
     appId:'by.animalpark.mapmodule', appName:'Парк животных', webDir:'web',
     server:{hostname:'localhost', androidScheme:'https', iosScheme:'capacitor', cleartext:false},
-    android:{...(release ? {webContentsDebuggingEnabled:false} : {}), allowMixedContent:false},
+    android:{webContentsDebuggingEnabled:false, allowMixedContent:false},
     ios:{webContentsDebuggingEnabled:false},
   }));
   const cli = join(root, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor');
@@ -202,7 +221,15 @@ function buildAndroid() {
   if (requestedVersionCode !== undefined) assert.equal(versionCode, requestedVersionCode);
   const apk = join(built, outputFile);
   const tools = join(resolve(sdk), 'build-tools', '36.0.0');
-  const manifest = execFileSync(join(tools, windows ? 'aapt2.exe' : 'aapt2'), ['dump', 'badging', apk], {encoding:'utf8'});
+  const dump = (...args) => execFileSync(join(tools, windows ? 'aapt2.exe' : 'aapt2'), ['dump', ...args], {encoding:'utf8'});
+  const manifest = dump('badging', apk);
+  assert(!manifest.includes('application-debuggable'), 'Visitor APK must not be debuggable');
+  // AAPT2 can shorten the archive name (e.g. res/8K.xml) while retaining the resource ID.
+  const providerPaths = dump('resources', apk).match(/\bxml\/file_paths\s+\(\)\s+\(file\)\s+(res\/[\w./-]+\.xml)\s+type=XML/);
+  assert(providerPaths, 'Missing FileProvider resource xml/file_paths');
+  const paths = dump('xmltree', apk, '--file', providerPaths[1]);
+  assert.deepEqual([...paths.matchAll(/^\s*E: (\S+)/gm)].map(match => match[1]), ['paths', 'cache-path']);
+  assert.match(paths, /A: path="visitor-exports\/"/, 'FileProvider must only expose the visitor export directory');
   assert(manifest.includes(`name='${applicationId}' versionCode='${versionCode}' versionName='${versionName}'`));
   const signer = ['-jar', join(tools, 'lib', 'apksigner.jar')];
   let signedApk = apk;

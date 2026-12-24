@@ -1,3 +1,4 @@
+import './build-ar-core.mjs';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 

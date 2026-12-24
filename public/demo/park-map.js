@@ -1319,12 +1319,16 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
         }, {capture:true});
       }
     }
-    const raccoon = animalForPlace(point) === 'enot-poloskun';
-    const arLink = document.createElement('a');
-    if (raccoon) {
+    // A shared enclosure may have one eligible resident (e.g. caracal and serval).
+    // An explicit choice always takes priority, including a species without AR.
+    const selectedSlug = animalForPlace(point);
+    const encounters = (selectedSlug ? [selectedSlug] : residents.map(resident => resident.slug))
+      .map(guide.arEncounter).filter(Boolean);
+    const arLink = encounters.length === 1 ? document.createElement('a') : null;
+    if (arLink) {
       arLink.className = 'map-encounter';
-      arLink.href = 'ar-animals.html';
-      arLink.textContent = 'Енот в AR';
+      arLink.href = encounters[0].href;
+      arLink.textContent = encounters[0].label;
       if (!hasPosition) actions.prepend(arLink);
     }
     const canWalkInZone = hasPosition && openGuestPathsForZone(guestData,point.zone).length > 0;
@@ -1435,9 +1439,9 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       actions.append(origin,walkingSummary,guidance,moved,manualStart,onward);
       if (animalChoices) actions.append(animalChoices);
     } else if (hasPosition) actions.append(walkingSummary);
-    if (!hasPosition && listenHost.hidden && !raccoon) actions.remove();
+    if (!hasPosition && listenHost.hidden && !arLink) actions.remove();
     if (narration.hasChildNodes()) card.append(narration);
-    if (hasPosition && raccoon) card.append(arLink);
+    if (hasPosition && arLink) card.append(arLink);
     if (point.approximate) {
       const note = document.createElement('small');
       note.textContent = 'Примерное место по схеме парка.';

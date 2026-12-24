@@ -1,5 +1,5 @@
 (() => {
-  const appPaths = ['index.html', 'map.html'].map(file => new URL(file, location.href).pathname);
+  const appPaths = ['./', 'index.html', 'map.html', 'ar-animals.html'].map(file => new URL(file, location.href).pathname);
   const referrer = document.referrer ? new URL(document.referrer) : null;
   const cameFromGuide = history.length > 1 && referrer?.origin === location.origin && appPaths.includes(referrer.pathname);
   const entryUrl = new URL(location.href);
