@@ -1101,7 +1101,10 @@ function readProgress(now) {
   pendingReadFrame = 0;
   if (currentView !== 'learn') return;
   const travel = Math.max(1, scrollPhase.offsetHeight - artStage.offsetHeight);
-  const reach = travel * .52;
+  // The hand-to-paw contact is the useful interaction point.  Put it a little
+  // before the middle of the opening so a normal swipe reaches it without a
+  // long, precise drag, while leaving enough travel for the retreat.
+  const reach = travel * .36;
   const exit = Math.max(124, artStage.offsetHeight * .52);
   const y = Math.max(0, reading.scrollTop);
   const goal = y < reach ? approachMs * y / reach
@@ -1116,7 +1119,7 @@ function readProgress(now) {
     settling = false;
   } else if (settling && goal >= playhead) {
     // Let long swipes catch up to the native list without jumping past the card.
-    playhead += (goal - playhead) * (1 - Math.exp(-dt / 48));
+    playhead += (goal - playhead) * (1 - Math.exp(-dt / 72));
     if (goal - playhead < 1) {
       playhead = goal;
       settling = false;
@@ -1124,7 +1127,9 @@ function readProgress(now) {
   } else {
     if (playhead > durationMs) playhead = durationMs;
     const diff = goal - playhead;
-    playhead += Math.sign(diff) * Math.min(Math.abs(diff), dt);
+    // Follow a fling promptly, but cap the catch-up so the animal never
+    // teleports through the contact pose.
+    playhead += Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.65);
     settling = playhead >= durationMs && goal > playhead;
   }
   const position = playhead < approachMs ? reach * playhead / approachMs

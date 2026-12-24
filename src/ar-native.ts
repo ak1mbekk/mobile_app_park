@@ -65,7 +65,7 @@ export function nativeEncounter(options: Options) {
   let pendingStop: Promise<boolean> | undefined
   let nativeStarted = false, usingVideo = false
   let tracked: Tracked | undefined, manual: Manual | undefined
-  let placed = false, resetting = false, generation = 0, raf = 0
+  let placed = false, resetting = false, generation = 0, raf = 0, trackedRaf = 0
   let phase: Phase | undefined, blocked = false
   let watch = 0, lastReply = 0
   const projection = new Float32Array(16), view = new Float32Array(16)
@@ -152,6 +152,7 @@ export function nativeEncounter(options: Options) {
     if (signal.aborted) return
     abort.abort()
     cancelAnimationFrame(raf)
+    cancelAnimationFrame(trackedRaf)
     clearInterval(watch)
     video.pause()
     const stream = video.srcObject as MediaStream | null
@@ -163,6 +164,30 @@ export function nativeEncounter(options: Options) {
     void stopNative()
     tracked?.release()
     manual?.release()
+  }
+  // Keep the animal's gait independent from the native pose polling cadence.
+  // ARCore/ARKit can occasionally delay a room/depth packet while the camera
+  // is still tracking; the model should continue walking on the last valid
+  // pose rather than appearing frozen until the next packet arrives.
+  let trackedPoseReady = false
+  let trackedOrigin = point([0, 0, 0])
+  let trackedHeight = 0
+  let lastTrackedAt = 0
+  function trackedFrame(now: number) {
+    trackedRaf = 0
+    if (signal.aborted || usingVideo) return
+    if (tracked && trackedPoseReady && placed) {
+      try {
+        tracked.step(now, options.moving())
+        if (blocked !== tracked.needsSpace) {
+          blocked = tracked.needsSpace
+          options.space(blocked)
+        }
+        clear()
+        tracked.draw(camera, trackedOrigin, trackedHeight)
+      } catch { fail(graphicsMessage) }
+    }
+    if (!signal.aborted && !usingVideo) trackedRaf = requestAnimationFrame(trackedFrame)
   }
   function manualFrame(time: number) {
     if (signal.aborted || !manual) return
@@ -220,8 +245,18 @@ export function nativeEncounter(options: Options) {
   }
   function renderPose(pose: Pose) {
     if (!tracked) return
-    const height = clear()
+    const now = performance.now()
     if (!pose.tracking || !pose.anchor) {
+      // iOS can briefly return a non-tracking packet while its room/depth
+      // sample is being copied. Keep the last valid camera pose for a short
+      // grace period so the gait and occlusion do not flash/freeze between
+      // those packets; a genuinely lost session still enters the lost state.
+      if (placed && now - lastTrackedAt < 700) {
+        present('placed')
+        return
+      }
+      trackedPoseReady = false
+      clear()
       // A paused pose keeps its anchor. An active camera without an anchor
       // is looking for a new floor after ARCore discarded the previous one.
       if (pose.tracking) forget()
@@ -229,6 +264,7 @@ export function nativeEncounter(options: Options) {
       present(placed ? 'lost' : 'search')
       return
     }
+    const height = clear()
     if (!finite(pose.projection,16) || !finite(pose.view,16) || !finite(pose.anchor,3) || !finite(pose.eye,3)) {
       throw Error('Invalid pose')
     }
@@ -236,11 +272,14 @@ export function nativeEncounter(options: Options) {
     view.set(pose.view)
     transform.position = point(pose.eye)
     const origin = point(pose.anchor)
+    trackedOrigin = origin
+    trackedHeight = height
+    trackedPoseReady = true
+    lastTrackedAt = now
     if (!hasAnchor) {
       hasAnchor=true
       tracked.reset(transform.position,origin,true)
     }
-    const now = performance.now()
     tracked.observe(pose,origin,now)
     // ARKit can reclassify the support without changing the tracked anchor.
     if(!placed||(pose.needsConfirmation&&!confirmed)){
@@ -259,12 +298,6 @@ export function nativeEncounter(options: Options) {
     }
     present('placed')
     adapt(now)
-    tracked.step(now,options.moving())
-    if (blocked !== tracked.needsSpace) {
-      blocked = tracked.needsSpace
-      options.space(blocked)
-    }
-    tracked.draw(camera,origin,height)
   }
   // One outstanding request at most, including when a large model stalls the GPU.
   async function poll() {
@@ -325,6 +358,7 @@ export function nativeEncounter(options: Options) {
         if (performance.now() - lastReply > 5000 && !document.hidden) void useVideo()
       },1000)
       raf = requestAnimationFrame(poll)
+      trackedRaf = requestAnimationFrame(trackedFrame)
     } catch { fail(graphicsMessage) }
   }
   async function reset() {

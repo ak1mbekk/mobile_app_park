@@ -18,15 +18,6 @@
   let lastView;
   const usesSpeciesCapybara = () => window.parkGuideData.live ||
     Object.hasOwn(window.parkGuideData.speciesLocations ?? {}, 'kapibara');
-  function syncMapLinks() {
-    let zone;
-    try { zone = localStorage.getItem('park-map-zone'); } catch {}
-    if (zone !== '1' && zone !== '2') return;
-    for (const link of document.querySelectorAll('[data-map-zone]')) {
-      link.hash = link.hash.replace(/^#map\/[12](?=\/|$)/, '#map/' + zone);
-    }
-  }
-
   function show() {
     const [route, subsection] = location.hash.slice(1).split('/');
     if (route === 'animal' && usesSpeciesCapybara()) {
@@ -78,8 +69,6 @@
     window.conceptGo(route);
   });
   window.addEventListener('hashchange', show);
-  window.addEventListener('pageshow', syncMapLinks);
-  syncMapLinks();
   const redirectPublishedCapybara = () => {
     if (usesSpeciesCapybara() && location.hash === '#animal') show();
   };

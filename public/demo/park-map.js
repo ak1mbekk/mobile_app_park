@@ -1360,7 +1360,14 @@ import { createTransferPanel, placeRoute, routeMarker } from './map-transfer-pan
       const selectedAnimal = animalForPlace(point);
       action.onclick = () => {
         if (placeKey(navigation?.place) === placeKey(point) && (navigation.watch != null || navigation.route || navigation.interrupted)) endNavigation();
-        else findVisitor(point,routeOrigin,null,selectedAnimal);
+        else if (action.hasAttribute('data-cross-zone-only')) {
+          // There is no guest footpath network in the destination zone yet.
+          // Start with the current-zone transfer route instead of attempting a
+          // walking search that can only end in the "no confirmed path" error.
+          const originZone = 3 - point.zone;
+          replaceMapHash('#map/' + originZone + '/directions/to/' + point.id +
+            (selectedAnimal ? '/animal/' + selectedAnimal : ''));
+        } else findVisitor(point,routeOrigin,null,selectedAnimal);
       };
       let animalChoices;
       const selectableAnimals = residents.filter(resident => resident.slug);
