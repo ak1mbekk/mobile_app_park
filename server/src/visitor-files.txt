@@ -85,6 +85,7 @@ assets/audio/scimitar-oryx.mp3
 assets/audio/water-buffalo.mp3
 assets/audio/watusi.mp3
 assets/audio/yak.mp3
+assets/audio/zebu.mp3
 assets/avatar-bison.webp
 assets/avatar-raccoon.webp
 assets/bison.webp
